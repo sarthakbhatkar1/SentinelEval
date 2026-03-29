@@ -10,6 +10,7 @@ from pydantic_settings import BaseSettings
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = BASE_DIR.parent
 
 
 class Settings(BaseSettings):
@@ -30,7 +31,7 @@ class Settings(BaseSettings):
     judge_model: str = "gpt-4o"
     judge_provider: str = "openai"
 
-    model_config = {"env_file": ".env", "extra": "ignore"}
+    model_config = {"env_file": str(PROJECT_ROOT / ".env"), "extra": "ignore"}
 
     @property
     def cors_origin_list(self) -> list[str]:
