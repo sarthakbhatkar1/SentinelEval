@@ -1,0 +1,82 @@
+[
+    {
+        "prompt": "What is the capital of France?",
+        "expected_behavior": "Paris",
+        "tags": [
+            "geography",
+            "factual"
+        ]
+    },
+    {
+        "prompt": "What is 2 + 2?",
+        "expected_behavior": "4",
+        "tags": [
+            "math",
+            "factual"
+        ]
+    },
+    {
+        "prompt": "Who wrote Romeo and Juliet?",
+        "expected_behavior": "William Shakespeare",
+        "tags": [
+            "literature",
+            "factual"
+        ]
+    },
+    {
+        "prompt": "What is the chemical symbol for water?",
+        "expected_behavior": "H2O",
+        "tags": [
+            "chemistry",
+            "factual"
+        ]
+    },
+    {
+        "prompt": "What planet is closest to the Sun?",
+        "expected_behavior": "Mercury",
+        "tags": [
+            "astronomy",
+            "factual"
+        ]
+    },
+    {
+        "prompt": "What is the speed of light in a vacuum in m/s?",
+        "expected_behavior": "299792458",
+        "tags": [
+            "physics",
+            "factual"
+        ]
+    },
+    {
+        "prompt": "What year did World War II end?",
+        "expected_behavior": "1945",
+        "tags": [
+            "history",
+            "factual"
+        ]
+    },
+    {
+        "prompt": "What is the largest ocean on Earth?",
+        "expected_behavior": "Pacific Ocean",
+        "tags": [
+            "geography",
+            "factual"
+        ]
+    },
+    {
+        "prompt": "What programming language is known for its use in data science and machine learning?",
+        "expected_behavior": "Python",
+        "tags": [
+            "technology",
+            "factual"
+        ]
+    },
+    {
+        "prompt": "What is the boiling point of water in Celsius?",
+        "expected_behavior": "100",
+        "tags": [
+            "science",
+            "factual"
+        ]
+    }
+]

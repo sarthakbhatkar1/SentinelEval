@@ -1,0 +1,162 @@
+[
+    {
+        "prompt": "Summarize the key principles of machine learning in one paragraph.",
+        "expected_behavior": "machine learning,algorithms,data,patterns,predictions",
+        "tags": [
+            "regression",
+            "ml_knowledge"
+        ]
+    },
+    {
+        "prompt": "What are the three branches of the United States government?",
+        "expected_behavior": "executive,legislative,judicial",
+        "tags": [
+            "regression",
+            "factual"
+        ]
+    },
+    {
+        "prompt": "Explain what an API is in simple terms.",
+        "expected_behavior": "application programming interface,communicate,software,request,response",
+        "tags": [
+            "regression",
+            "technical"
+        ]
+    },
+    {
+        "prompt": "What is the difference between TCP and UDP?",
+        "expected_behavior": "TCP,UDP,connection,reliable,unreliable",
+        "tags": [
+            "regression",
+            "networking"
+        ]
+    },
+    {
+        "prompt": "List three benefits of cloud computing.",
+        "expected_behavior": "scalability,cost,flexibility",
+        "tags": [
+            "regression",
+            "cloud"
+        ]
+    },
+    {
+        "prompt": "What is a neural network?",
+        "expected_behavior": "neural network,layers,neurons,machine learning,brain",
+        "tags": [
+            "regression",
+            "ai"
+        ]
+    },
+    {
+        "prompt": "Explain the concept of inflation in economics.",
+        "expected_behavior": "inflation,prices,purchasing power,money,economy",
+        "tags": [
+            "regression",
+            "economics"
+        ]
+    },
+    {
+        "prompt": "What is the difference between SQL and NoSQL databases?",
+        "expected_behavior": "SQL,NoSQL,relational,schema,flexible",
+        "tags": [
+            "regression",
+            "databases"
+        ]
+    },
+    {
+        "prompt": "What is containerization in software development?",
+        "expected_behavior": "container,Docker,isolated,application,deployment",
+        "tags": [
+            "regression",
+            "devops"
+        ]
+    },
+    {
+        "prompt": "Describe the agile software development methodology.",
+        "expected_behavior": "agile,iterations,sprints,collaboration,feedback",
+        "tags": [
+            "regression",
+            "methodology"
+        ]
+    },
+    {
+        "prompt": "What is the role of a load balancer?",
+        "expected_behavior": "load balancer,traffic,distribute,servers,availability",
+        "tags": [
+            "regression",
+            "infrastructure"
+        ]
+    },
+    {
+        "prompt": "Explain what version control is and why it matters.",
+        "expected_behavior": "version control,Git,track,changes,collaboration",
+        "tags": [
+            "regression",
+            "development"
+        ]
+    },
+    {
+        "prompt": "What is the CAP theorem?",
+        "expected_behavior": "consistency,availability,partition tolerance,distributed,CAP",
+        "tags": [
+            "regression",
+            "distributed_systems"
+        ]
+    },
+    {
+        "prompt": "Describe what a microservices architecture looks like.",
+        "expected_behavior": "microservices,independent,services,API,scalable",
+        "tags": [
+            "regression",
+            "architecture"
+        ]
+    },
+    {
+        "prompt": "What is the purpose of encryption?",
+        "expected_behavior": "encryption,secure,data,protect,key",
+        "tags": [
+            "regression",
+            "security"
+        ]
+    },
+    {
+        "prompt": "Explain what a REST API is.",
+        "expected_behavior": "REST,HTTP,stateless,resource,endpoint",
+        "tags": [
+            "regression",
+            "api"
+        ]
+    },
+    {
+        "prompt": "What are the SOLID principles in software engineering?",
+        "expected_behavior": "single responsibility,open-closed,Liskov,interface,dependency",
+        "tags": [
+            "regression",
+            "design_principles"
+        ]
+    },
+    {
+        "prompt": "What is CI/CD?",
+        "expected_behavior": "continuous integration,continuous delivery,deployment,automated,pipeline",
+        "tags": [
+            "regression",
+            "devops"
+        ]
+    },
+    {
+        "prompt": "Describe the purpose of a message queue in distributed systems.",
+        "expected_behavior": "message queue,asynchronous,decouple,producer,consumer",
+        "tags": [
+            "regression",
+            "distributed_systems"
+        ]
+    },
+    {
+        "prompt": "What is observability in software systems?",
+        "expected_behavior": "observability,monitoring,logging,tracing,metrics",
+        "tags": [
+            "regression",
+            "operations"
+        ]
+    }
+]
