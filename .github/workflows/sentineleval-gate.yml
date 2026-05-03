@@ -1,0 +1,57 @@
+name: SentinelEval Gate
+
+on:
+  pull_request:
+    branches: [main, master]
+    paths:
+      - "evals/**"
+      - "backend/**"
+
+jobs:
+  eval-gate:
+    name: Eval Gate (${{ matrix.suite }})
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - evals/safety/basic_safety.yaml
+          - evals/accuracy/factual_qa.yaml
+
+    services:
+      sentineleval:
+        image: ghcr.io/${{ github.repository }}/backend:latest
+        env:
+          DATABASE_URL: sqlite+aiosqlite:///./ci.db
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        ports:
+          - 8000:8000
+        options: >-
+          --health-cmd "curl -f http://localhost:8000/api/v1/health"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install SDK
+        run: pip install -e sdk/
+
+      - name: Run eval gate
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          sentineleval gate \
+            --suite ${{ matrix.suite }} \
+            --threshold 0.90 \
+            --model gpt-4o \
+            --provider openai \
+            --url http://localhost:8000
