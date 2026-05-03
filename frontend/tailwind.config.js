@@ -5,6 +5,8 @@ export default {
     extend: {
       fontFamily: {
         mono: ["JetBrains Mono", "Fira Code", "monospace"],
+        display: ["Syne", "sans-serif"],
+        body: ["DM Sans", "sans-serif"],
       },
     },
   },

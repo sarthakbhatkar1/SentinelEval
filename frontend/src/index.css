@@ -1,24 +1,153 @@
+@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;1,400&family=Syne:wght@600;700&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;1,9..40,400&display=swap");
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* ── Design tokens ──────────────────────────────────────────── */
+:root {
+  --bg-base: #0a0a0f;
+  --bg-surface: #111118;
+  --bg-elevated: #1a1a24;
+  --border: #2a2a3a;
+  --border-subtle: #1e1e2a;
+  --text-primary: #e8e8f0;
+  --text-secondary: #8888aa;
+  --text-muted: #4a4a6a;
+  --accent-red: #ff4444;
+  --accent-amber: #f59e0b;
+  --accent-green: #22c55e;
+  --accent-blue: #3b82f6;
+  --accent-purple: #7c3aed;
+}
+
 body {
-  font-family: "Inter", sans-serif;
+  font-family: "DM Sans", sans-serif;
+  background: var(--bg-base);
+  color: var(--text-primary);
 }
 
 @layer base {
   ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 6px;
+    height: 6px;
   }
   ::-webkit-scrollbar-track {
-    background: #1e293b;
+    background: var(--bg-surface);
   }
   ::-webkit-scrollbar-thumb {
-    background: #475569;
-    border-radius: 4px;
+    background: var(--border);
+    border-radius: 0;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #64748b;
+    background: var(--text-muted);
   }
+
+  select option {
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+  }
+}
+
+/* ── Form controls ──────────────────────────────────────────── */
+.sentinel-input {
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 13px;
+  color: var(--text-primary);
+  padding: 7px 10px;
+  width: 100%;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.sentinel-input::placeholder {
+  color: var(--text-muted);
+}
+.sentinel-input:focus {
+  border-color: var(--accent-purple);
+}
+
+select.sentinel-input {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%234a4a6a' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 30px;
+  cursor: pointer;
+}
+
+.sentinel-textarea {
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-primary);
+  padding: 8px 12px;
+  width: 100%;
+  outline: none;
+  resize: vertical;
+  transition: border-color 0.15s;
+}
+.sentinel-textarea::placeholder {
+  color: var(--text-muted);
+}
+.sentinel-textarea:focus {
+  border-color: var(--accent-purple);
+}
+
+/* ── Page header ────────────────────────────────────────────── */
+.page-header {
+  padding-bottom: 20px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.page-header h2 {
+  font-family: "Syne", sans-serif;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+/* ── Tables ─────────────────────────────────────────────────── */
+.sentinel-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.sentinel-table thead th {
+  font-family: "DM Sans", sans-serif;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 500;
+  text-align: left;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.sentinel-table tbody tr {
+  border-bottom: 1px solid var(--border-subtle);
+  transition: background 0.1s;
+}
+.sentinel-table tbody tr:nth-child(even) {
+  background: rgba(255, 255, 255, 0.01);
+}
+.sentinel-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+.sentinel-table td {
+  padding: 10px 0;
+}
+
+/* ── Mono data cell ─────────────────────────────────────────── */
+.td-mono {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  color: var(--text-secondary);
 }

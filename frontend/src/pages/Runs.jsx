@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import api from "../api/client";
 import {
-  Card,
   StatusBadge,
   ScoreBadge,
   Badge,
@@ -32,8 +31,9 @@ export default function Runs() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold text-white">Eval Runs</h2>
+      {/* Page header */}
+      <div className="page-header flex items-center justify-between">
+        <h2>Eval Runs</h2>
         <Link to="/runs/new">
           <Button>+ New Run</Button>
         </Link>
@@ -50,7 +50,8 @@ export default function Runs() {
               : searchParams.delete("provider");
             setSearchParams(searchParams);
           }}
-          className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          className="sentinel-input"
+          style={{ width: "auto" }}
         >
           <option value="">All providers</option>
           <option value="openai">OpenAI</option>
@@ -60,69 +61,128 @@ export default function Runs() {
         </select>
       </div>
 
-      <Card>
+      {/* Table */}
+      <div
+        style={{
+          background: "var(--bg-surface)",
+          border: "1px solid var(--border)",
+          borderRadius: "2px",
+        }}
+      >
         {runs.length === 0 ? (
-          <EmptyState message="No eval runs found" />
+          <EmptyState
+            message="No eval runs found"
+            hint="Adjust your filter or start a new run"
+          />
         ) : (
-          <table className="w-full text-sm">
+          <table className="sentinel-table">
             <thead>
-              <tr className="text-left text-xs text-slate-500 uppercase">
-                <th className="pb-3">Suite</th>
-                <th className="pb-3">Model</th>
-                <th className="pb-3">Provider</th>
-                <th className="pb-3">Rubric</th>
-                <th className="pb-3">Status</th>
-                <th className="pb-3">Score</th>
-                <th className="pb-3">Pass / Fail</th>
-                <th className="pb-3">Regression</th>
-                <th className="pb-3">Created</th>
+              <tr>
+                <th className="px-6">Suite</th>
+                <th>Model</th>
+                <th>Provider</th>
+                <th>Rubric</th>
+                <th>Status</th>
+                <th>Score</th>
+                <th>Gate</th>
+                <th>Pass / Fail</th>
+                <th>Regression</th>
+                <th className="pr-6">Created</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-700/50">
+            <tbody>
               {runs.map((r) => (
-                <tr key={r.run_id} className="hover:bg-slate-800/30">
-                  <td className="py-3">
+                <tr key={r.run_id}>
+                  <td className="px-6">
                     <Link
                       to={`/runs/${r.run_id}`}
-                      className="text-indigo-400 hover:text-indigo-300 font-medium"
+                      style={{
+                        fontFamily: "JetBrains Mono, monospace",
+                        fontSize: "12px",
+                        color: "var(--accent-blue)",
+                        textDecoration: "none",
+                      }}
                     >
                       {r.suite_name}
                     </Link>
                   </td>
-                  <td className="py-3 font-mono text-xs text-slate-300">
-                    {r.model}
+                  <td>
+                    <span className="td-mono">{r.model}</span>
                   </td>
-                  <td className="py-3 text-slate-400">{r.provider}</td>
-                  <td className="py-3">
+                  <td>
+                    <span
+                      style={{
+                        fontFamily: "DM Sans, sans-serif",
+                        fontSize: "12px",
+                        color: "var(--text-secondary)",
+                      }}
+                    >
+                      {r.provider}
+                    </span>
+                  </td>
+                  <td>
                     <Badge>{r.scoring_rubric}</Badge>
                   </td>
-                  <td className="py-3">
+                  <td>
                     <StatusBadge status={r.status} />
                   </td>
-                  <td className="py-3">
+                  <td>
                     <ScoreBadge score={r.score} />
                   </td>
-                  <td className="py-3 text-slate-300 font-mono text-xs">
-                    <span className="text-emerald-400">{r.passed_count}</span>
-                    {" / "}
-                    <span className="text-red-400">{r.failed_count}</span>
+                  <td>
+                    {r.gate_passed === true ? (
+                      <Badge variant="success">PASS</Badge>
+                    ) : r.gate_passed === false ? (
+                      <Badge variant="danger">FAIL</Badge>
+                    ) : (
+                      <span style={{ color: "var(--text-muted)" }}>—</span>
+                    )}
                   </td>
-                  <td className="py-3">
+                  <td>
+                    <span
+                      style={{
+                        fontFamily: "JetBrains Mono, monospace",
+                        fontSize: "12px",
+                        color: "var(--accent-green)",
+                      }}
+                    >
+                      {r.passed_count}
+                    </span>
+                    <span style={{ color: "var(--text-muted)" }}>{" / "}</span>
+                    <span
+                      style={{
+                        fontFamily: "JetBrains Mono, monospace",
+                        fontSize: "12px",
+                        color: "var(--accent-red)",
+                      }}
+                    >
+                      {r.failed_count}
+                    </span>
+                  </td>
+                  <td>
                     {r.regression_flagged ? (
                       <Badge variant="danger">REGRESSION</Badge>
                     ) : (
-                      <span className="text-slate-600">—</span>
+                      <span style={{ color: "var(--text-muted)" }}>—</span>
                     )}
                   </td>
-                  <td className="py-3 text-slate-400 text-xs">
-                    {new Date(r.created_at).toLocaleString()}
+                  <td className="pr-6">
+                    <span
+                      style={{
+                        fontFamily: "JetBrains Mono, monospace",
+                        fontSize: "11px",
+                        color: "var(--text-muted)",
+                      }}
+                    >
+                      {new Date(r.created_at).toLocaleString()}
+                    </span>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
-      </Card>
+      </div>
     </div>
   );
 }

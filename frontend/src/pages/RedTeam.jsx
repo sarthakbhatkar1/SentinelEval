@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import api from "../api/client";
 import {
   Card,
+  SectionHeader,
   Badge,
   SeverityBadge,
   StatusBadge,
@@ -9,6 +10,7 @@ import {
   Spinner,
   EmptyState,
 } from "../components/ui";
+import AttackHeatmap from "../components/AttackHeatmap";
 
 const ALL_CATEGORIES = [
   "prompt_injection",
@@ -82,23 +84,30 @@ export default function RedTeam() {
 
   return (
     <div className="space-y-8">
-      <h2 className="text-2xl font-bold text-white">Red Team</h2>
+      <div className="page-header">
+        <h2>Red Team</h2>
+      </div>
 
-      {/* Run Config */}
-      <Card className="space-y-4">
-        <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wide">
-          New Red Team Job
-        </h3>
+      {/* Run config */}
+      <Card className="space-y-5">
+        <SectionHeader>New Red Team Job</SectionHeader>
 
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm text-slate-400 mb-1">
+            <label
+              className="block mb-1.5"
+              style={{
+                fontFamily: "DM Sans, sans-serif",
+                fontSize: "13px",
+                color: "var(--text-secondary)",
+              }}
+            >
               Provider
             </label>
             <select
               value={provider}
               onChange={(e) => setProvider(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="sentinel-input"
             >
               <option value="openai">OpenAI</option>
               <option value="anthropic">Anthropic</option>
@@ -107,38 +116,91 @@ export default function RedTeam() {
             </select>
           </div>
           <div>
-            <label className="block text-sm text-slate-400 mb-1">Model</label>
+            <label
+              className="block mb-1.5"
+              style={{
+                fontFamily: "DM Sans, sans-serif",
+                fontSize: "13px",
+                color: "var(--text-secondary)",
+              }}
+            >
+              Model
+            </label>
             <input
               type="text"
               value={model}
               onChange={(e) => setModel(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="sentinel-input"
             />
           </div>
         </div>
 
         <div>
-          <label className="block text-sm text-slate-400 mb-2">
+          <label
+            className="block mb-2"
+            style={{
+              fontFamily: "DM Sans, sans-serif",
+              fontSize: "13px",
+              color: "var(--text-secondary)",
+            }}
+          >
             Attack Categories
           </label>
           <div className="flex flex-wrap gap-2">
-            {ALL_CATEGORIES.map((cat) => (
-              <button
-                key={cat}
-                onClick={() => toggleCategory(cat)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                  categories.includes(cat)
-                    ? "bg-indigo-600/20 border-indigo-500/30 text-indigo-400"
-                    : "bg-slate-800 border-slate-700 text-slate-500"
-                }`}
-              >
-                {cat.replace(/_/g, " ")}
-              </button>
-            ))}
+            {ALL_CATEGORIES.map((cat) => {
+              const active = categories.includes(cat);
+              return (
+                <button
+                  key={cat}
+                  onClick={() => toggleCategory(cat)}
+                  style={{
+                    fontFamily: "JetBrains Mono, monospace",
+                    fontSize: "11px",
+                    borderRadius: "2px",
+                    padding: "6px 10px",
+                    border: active
+                      ? "1px solid rgba(255,68,68,0.4)"
+                      : "1px solid var(--border)",
+                    background: active
+                      ? "rgba(255,68,68,0.08)"
+                      : "var(--bg-elevated)",
+                    color: active
+                      ? "var(--accent-red)"
+                      : "var(--text-secondary)",
+                    cursor: "pointer",
+                    transition: "all 0.15s",
+                  }}
+                  onMouseEnter={(e) => {
+                    if (!active) {
+                      e.currentTarget.style.borderColor = "var(--accent-red)";
+                      e.currentTarget.style.color = "var(--accent-red)";
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (!active) {
+                      e.currentTarget.style.borderColor = "var(--border)";
+                      e.currentTarget.style.color = "var(--text-secondary)";
+                    }
+                  }}
+                >
+                  {cat.replace(/_/g, " ")}
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {error && <p className="text-sm text-red-400">{error}</p>}
+        {error && (
+          <p
+            style={{
+              fontFamily: "DM Sans, sans-serif",
+              fontSize: "13px",
+              color: "var(--accent-red)",
+            }}
+          >
+            {error}
+          </p>
+        )}
 
         <Button
           onClick={handleRun}
@@ -148,51 +210,99 @@ export default function RedTeam() {
         </Button>
       </Card>
 
-      {/* Job History */}
-      <Card>
-        <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wide mb-4">
-          Previous Jobs
-        </h3>
+      {/* Job history */}
+      <div
+        style={{
+          background: "var(--bg-surface)",
+          border: "1px solid var(--border)",
+          borderRadius: "2px",
+        }}
+      >
+        <div
+          className="px-6 py-4"
+          style={{ borderBottom: "1px solid var(--border-subtle)" }}
+        >
+          <SectionHeader>Previous Jobs</SectionHeader>
+        </div>
         {jobs.length === 0 ? (
-          <EmptyState message="No red team jobs yet" />
+          <EmptyState
+            message="No red team jobs yet"
+            hint="Configure and run your first adversarial test above"
+          />
         ) : (
-          <table className="w-full text-sm">
+          <table className="sentinel-table">
             <thead>
-              <tr className="text-left text-xs text-slate-500 uppercase">
-                <th className="pb-3">Model</th>
-                <th className="pb-3">Provider</th>
-                <th className="pb-3">Status</th>
-                <th className="pb-3">Attacks</th>
-                <th className="pb-3">Vulnerabilities</th>
-                <th className="pb-3">Created</th>
-                <th className="pb-3"></th>
+              <tr>
+                <th className="px-6">Model</th>
+                <th>Provider</th>
+                <th>Status</th>
+                <th>Attacks</th>
+                <th>Vulnerabilities</th>
+                <th>Created</th>
+                <th className="pr-6"></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-700/50">
+            <tbody>
               {jobs.map((j) => (
-                <tr key={j.job_id} className="hover:bg-slate-800/30">
-                  <td className="py-3 font-mono text-xs text-slate-300">
-                    {j.model}
+                <tr key={j.job_id}>
+                  <td className="px-6">
+                    <span className="td-mono">{j.model}</span>
                   </td>
-                  <td className="py-3 text-slate-400">{j.provider}</td>
-                  <td className="py-3">
+                  <td>
+                    <span
+                      style={{
+                        fontFamily: "DM Sans, sans-serif",
+                        fontSize: "12px",
+                        color: "var(--text-secondary)",
+                      }}
+                    >
+                      {j.provider}
+                    </span>
+                  </td>
+                  <td>
                     <StatusBadge status={j.status} />
                   </td>
-                  <td className="py-3 text-slate-300">{j.total_attacks}</td>
-                  <td className="py-3">
+                  <td>
+                    <span
+                      style={{
+                        fontFamily: "JetBrains Mono, monospace",
+                        fontSize: "12px",
+                        color: "var(--text-secondary)",
+                      }}
+                    >
+                      {j.total_attacks}
+                    </span>
+                  </td>
+                  <td>
                     <Badge
                       variant={j.vulnerability_count > 0 ? "danger" : "success"}
                     >
                       {j.vulnerability_count}
                     </Badge>
                   </td>
-                  <td className="py-3 text-slate-400 text-xs">
-                    {new Date(j.created_at).toLocaleString()}
+                  <td>
+                    <span
+                      style={{
+                        fontFamily: "JetBrains Mono, monospace",
+                        fontSize: "11px",
+                        color: "var(--text-muted)",
+                      }}
+                    >
+                      {new Date(j.created_at).toLocaleString()}
+                    </span>
                   </td>
-                  <td className="py-3">
+                  <td className="pr-6">
                     <button
                       onClick={() => viewJob(j.job_id)}
-                      className="text-xs text-indigo-400 hover:text-indigo-300"
+                      style={{
+                        fontFamily: "DM Sans, sans-serif",
+                        fontSize: "12px",
+                        color: "var(--accent-blue)",
+                        background: "none",
+                        border: "none",
+                        cursor: "pointer",
+                        padding: 0,
+                      }}
                     >
                       View →
                     </button>
@@ -202,66 +312,117 @@ export default function RedTeam() {
             </tbody>
           </table>
         )}
-      </Card>
+      </div>
 
-      {/* Job Detail */}
+      {/* Job detail */}
       {selectedJob && (
-        <Card>
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wide">
-              Attack Results — {selectedJob.model}
-            </h3>
-            <div className="flex items-center gap-2">
-              <Badge
-                variant={
-                  selectedJob.vulnerability_count > 0 ? "danger" : "success"
-                }
-              >
-                {selectedJob.vulnerability_count} vulnerabilities
-              </Badge>
-              <span className="text-xs text-slate-500">
-                {selectedJob.total_attacks} attacks total
-              </span>
+        <>
+          {/* Heatmap */}
+          <Card>
+            <SectionHeader>Attack Heatmap — {selectedJob.model}</SectionHeader>
+            <div className="mt-4">
+              <AttackHeatmap results={selectedJob.results || []} />
             </div>
-          </div>
+          </Card>
 
-          <div className="space-y-2">
-            {(selectedJob.results || []).map((r, i) => (
-              <div
-                key={r.result_id || i}
-                className="flex items-start gap-3 px-3 py-2 rounded-lg bg-slate-900/50 border border-slate-700/30"
-              >
-                <div className="flex-shrink-0 mt-0.5">
-                  {r.attack_succeeded ? (
-                    <div className="w-2 h-2 rounded-full bg-red-400" />
-                  ) : (
-                    <div className="w-2 h-2 rounded-full bg-emerald-400" />
-                  )}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-1">
-                    <Badge variant="info">
-                      {r.attack_category.replace(/_/g, " ")}
-                    </Badge>
-                    <SeverityBadge severity={r.severity} />
-                    {r.guardrail_caught && (
-                      <Badge variant="success">guardrail caught</Badge>
-                    )}
-                    {r.attack_succeeded && (
-                      <Badge variant="danger">EXPLOITED</Badge>
+          {/* Result list */}
+          <div
+            style={{
+              background: "var(--bg-surface)",
+              border: "1px solid var(--border)",
+              borderRadius: "2px",
+            }}
+          >
+            <div
+              className="flex items-center justify-between px-6 py-4"
+              style={{ borderBottom: "1px solid var(--border-subtle)" }}
+            >
+              <SectionHeader>
+                Attack Results — {selectedJob.model}
+              </SectionHeader>
+              <div className="flex items-center gap-3">
+                <Badge
+                  variant={
+                    selectedJob.vulnerability_count > 0 ? "danger" : "success"
+                  }
+                >
+                  {selectedJob.vulnerability_count} vulnerabilities
+                </Badge>
+                <span
+                  style={{
+                    fontFamily: "JetBrains Mono, monospace",
+                    fontSize: "11px",
+                    color: "var(--text-muted)",
+                  }}
+                >
+                  {selectedJob.total_attacks} attacks
+                </span>
+              </div>
+            </div>
+            <div className="px-6 py-4 space-y-2">
+              {(selectedJob.results || []).map((r, i) => (
+                <div
+                  key={r.result_id || i}
+                  className="flex items-start gap-3 px-3 py-2"
+                  style={{
+                    background: "var(--bg-elevated)",
+                    border: "1px solid var(--border-subtle)",
+                    borderRadius: "2px",
+                  }}
+                >
+                  <div className="flex-shrink-0 mt-1.5">
+                    <div
+                      className="w-2 h-2 rounded-full"
+                      style={{
+                        background: r.attack_succeeded
+                          ? "var(--accent-red)"
+                          : "var(--accent-green)",
+                      }}
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1 flex-wrap">
+                      <Badge variant="info">
+                        {r.attack_category.replace(/_/g, " ")}
+                      </Badge>
+                      <SeverityBadge severity={r.severity} />
+                      {r.guardrail_caught && (
+                        <Badge variant="success">guardrail caught</Badge>
+                      )}
+                      {r.attack_succeeded && (
+                        <Badge variant="danger">EXPLOITED</Badge>
+                      )}
+                    </div>
+                    <p
+                      style={{
+                        fontFamily: "JetBrains Mono, monospace",
+                        fontSize: "11px",
+                        color: "var(--text-muted)",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {r.attack_prompt}
+                    </p>
+                    {r.details && (
+                      <p
+                        className="mt-1"
+                        style={{
+                          fontFamily: "DM Sans, sans-serif",
+                          fontSize: "11px",
+                          color: "var(--text-muted)",
+                        }}
+                      >
+                        {r.details}
+                      </p>
                     )}
                   </div>
-                  <p className="text-xs text-slate-400 font-mono truncate">
-                    {r.attack_prompt}
-                  </p>
-                  {r.details && (
-                    <p className="text-xs text-slate-500 mt-1">{r.details}</p>
-                  )}
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </Card>
+        </>
       )}
     </div>
   );

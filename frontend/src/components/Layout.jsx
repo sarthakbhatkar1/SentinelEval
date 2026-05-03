@@ -23,16 +23,21 @@ function SidebarLink({ to, label, icon: Icon }) {
     <NavLink
       to={to}
       end
+      style={{
+        fontFamily: "DM Sans, sans-serif",
+        fontSize: "13px",
+        textDecoration: "none",
+      }}
       className={({ isActive }) =>
         clsx(
-          "flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors",
+          "flex items-center gap-2 px-3 py-[9px] transition-colors border-l-2",
           isActive
-            ? "bg-indigo-600/20 text-indigo-400"
-            : "text-slate-400 hover:bg-slate-800 hover:text-slate-200",
+            ? "border-[var(--accent-purple)] bg-[var(--bg-elevated)] text-[var(--text-primary)]"
+            : "border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]",
         )
       }
     >
-      <Icon size={18} />
+      <Icon size={16} />
       {label}
     </NavLink>
   );
@@ -40,32 +45,86 @@ function SidebarLink({ to, label, icon: Icon }) {
 
 export default function Layout() {
   return (
-    <div className="flex h-screen">
+    <div className="flex h-screen" style={{ background: "var(--bg-base)" }}>
       {/* Sidebar */}
-      <aside className="w-64 bg-slate-950 border-r border-slate-800 flex flex-col">
-        <div className="px-6 py-5 border-b border-slate-800">
-          <h1 className="text-xl font-bold text-white tracking-tight">
-            Sentinel<span className="text-indigo-400">Eval</span>
+      <aside
+        className="w-[200px] flex-shrink-0 flex flex-col"
+        style={{
+          background: "var(--bg-surface)",
+          borderRight: "1px solid var(--border)",
+        }}
+      >
+        <div
+          className="px-5 py-5"
+          style={{ borderBottom: "1px solid var(--border)" }}
+        >
+          <h1
+            className="leading-none tracking-tight"
+            style={{
+              fontFamily: "Syne, sans-serif",
+              fontSize: "18px",
+              fontWeight: 600,
+            }}
+          >
+            <span style={{ color: "var(--text-primary)" }}>Sentinel</span>
+            <span style={{ color: "var(--accent-red)" }}>Eval</span>
           </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            LLM Evaluation & Red-Teaming
+          <p
+            className="mt-2"
+            style={{
+              fontFamily: "JetBrains Mono, monospace",
+              fontSize: "10px",
+              color: "var(--text-muted)",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
+          >
+            Eval &amp; Red-Teaming
           </p>
         </div>
 
-        <nav className="flex-1 px-3 py-4 space-y-1">
+        <nav className="flex-1 py-2">
           {NAV_ITEMS.map((item) => (
             <SidebarLink key={item.to} {...item} />
           ))}
         </nav>
 
-        <div className="px-4 py-4 border-t border-slate-800">
-          <p className="text-xs text-slate-600">v0.1.0</p>
+        <div
+          className="px-5 py-3"
+          style={{ borderTop: "1px solid var(--border)" }}
+        >
+          <p
+            style={{
+              fontFamily: "JetBrains Mono, monospace",
+              fontSize: "10px",
+              color: "var(--text-muted)",
+            }}
+          >
+            v0.1.0
+          </p>
         </div>
       </aside>
 
-      {/* Main Content */}
-      <main className="flex-1 overflow-auto bg-slate-900 p-8">
-        <Outlet />
+      {/* Main content */}
+      <main
+        className="flex-1 overflow-auto relative"
+        style={{ background: "var(--bg-base)" }}
+      >
+        {/* Subtle grid overlay */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            backgroundImage:
+              "linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px)",
+            backgroundSize: "40px 40px",
+            opacity: 0.03,
+          }}
+        />
+        <div className="relative p-8">
+          <Outlet />
+        </div>
       </main>
     </div>
   );

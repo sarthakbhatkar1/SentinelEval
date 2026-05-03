@@ -1,13 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import api from "../api/client";
-import {
-  Card,
-  Badge,
-  StatusBadge,
-  Spinner,
-  EmptyState,
-} from "../components/ui";
+import { Badge, Spinner, EmptyState } from "../components/ui";
 
 export default function Logs() {
   const [logs, setLogs] = useState([]);
@@ -18,6 +12,7 @@ export default function Logs() {
   const model = searchParams.get("model") || "";
   const provider = searchParams.get("provider") || "";
   const status = searchParams.get("status") || "";
+  const runId = searchParams.get("run_id") || "";
   const page = parseInt(searchParams.get("page") || "1", 10);
   const limit = 50;
 
@@ -27,6 +22,7 @@ export default function Logs() {
     if (model) params.model = model;
     if (provider) params.provider = provider;
     if (status) params.status = status;
+    if (runId) params.run_id = runId;
 
     api
       .get("/logs", { params })
@@ -36,7 +32,7 @@ export default function Logs() {
       })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [model, provider, status, page]);
+  }, [model, provider, status, runId, page]);
 
   const setParam = (key, value) => {
     value ? searchParams.set(key, value) : searchParams.delete(key);
@@ -46,16 +42,32 @@ export default function Logs() {
 
   if (loading) return <Spinner />;
 
+  const paginationBtn = (disabled) => ({
+    fontFamily: "JetBrains Mono, monospace",
+    fontSize: "11px",
+    padding: "5px 12px",
+    borderRadius: "2px",
+    border: "1px solid var(--border)",
+    background: "transparent",
+    color: disabled ? "var(--text-muted)" : "var(--text-secondary)",
+    cursor: disabled ? "not-allowed" : "pointer",
+    opacity: disabled ? 0.4 : 1,
+    transition: "border-color 0.15s",
+  });
+
   return (
     <div className="space-y-6">
-      <h2 className="text-2xl font-bold text-white">LLM Call Logs</h2>
+      <div className="page-header">
+        <h2>LLM Call Logs</h2>
+      </div>
 
       {/* Filters */}
-      <div className="flex gap-3 flex-wrap">
+      <div className="flex gap-3 flex-wrap items-center">
         <select
           value={provider}
           onChange={(e) => setParam("provider", e.target.value)}
-          className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          className="sentinel-input"
+          style={{ width: "auto" }}
         >
           <option value="">All providers</option>
           <option value="openai">OpenAI</option>
@@ -66,7 +78,8 @@ export default function Logs() {
         <select
           value={status}
           onChange={(e) => setParam("status", e.target.value)}
-          className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          className="sentinel-input"
+          style={{ width: "auto" }}
         >
           <option value="">All statuses</option>
           <option value="success">Success</option>
@@ -79,37 +92,89 @@ export default function Logs() {
           value={model}
           onChange={(e) => setParam("model", e.target.value)}
           placeholder="Filter by model..."
-          className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-300 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          className="sentinel-input"
+          style={{ width: "200px" }}
         />
+        {runId && (
+          <div
+            className="flex items-center gap-2"
+            style={{
+              fontFamily: "JetBrains Mono, monospace",
+              fontSize: "11px",
+              color: "var(--accent-blue)",
+              background: "rgba(59,130,246,0.08)",
+              border: "1px solid rgba(59,130,246,0.25)",
+              borderRadius: "2px",
+              padding: "4px 8px",
+            }}
+          >
+            <span>run: {runId.slice(0, 8)}…</span>
+            <button
+              onClick={() => setParam("run_id", "")}
+              style={{
+                background: "none",
+                border: "none",
+                color: "var(--text-muted)",
+                cursor: "pointer",
+                padding: "0",
+                lineHeight: 1,
+                fontSize: "13px",
+              }}
+              title="Clear run filter"
+            >
+              ×
+            </button>
+          </div>
+        )}
       </div>
 
-      <Card>
+      {/* Table */}
+      <div
+        style={{
+          background: "var(--bg-surface)",
+          border: "1px solid var(--border)",
+          borderRadius: "2px",
+        }}
+      >
         {logs.length === 0 ? (
-          <EmptyState message="No logs found" />
+          <EmptyState
+            message="No logs found"
+            hint="Adjust filters or run an evaluation to generate logs"
+          />
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="sentinel-table">
                 <thead>
-                  <tr className="text-left text-xs text-slate-500 uppercase">
-                    <th className="pb-3">Model</th>
-                    <th className="pb-3">Provider</th>
-                    <th className="pb-3">Status</th>
-                    <th className="pb-3">Latency</th>
-                    <th className="pb-3">Tokens (in/out)</th>
-                    <th className="pb-3">Cost</th>
-                    <th className="pb-3">Score</th>
-                    <th className="pb-3">Time</th>
+                  <tr>
+                    <th className="px-6">Model</th>
+                    <th>Provider</th>
+                    <th>Status</th>
+                    <th>Latency</th>
+                    <th>Tokens (in/out)</th>
+                    <th>Cost</th>
+                    <th>Score</th>
+                    <th className="pr-6">Time</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-700/50">
+                <tbody>
                   {logs.map((log) => (
-                    <tr key={log.log_id} className="hover:bg-slate-800/30">
-                      <td className="py-2 font-mono text-xs text-slate-300">
-                        {log.model}
+                    <tr key={log.log_id}>
+                      <td className="px-6">
+                        <span className="td-mono">{log.model}</span>
                       </td>
-                      <td className="py-2 text-slate-400">{log.provider}</td>
-                      <td className="py-2">
+                      <td>
+                        <span
+                          style={{
+                            fontFamily: "DM Sans, sans-serif",
+                            fontSize: "12px",
+                            color: "var(--text-secondary)",
+                          }}
+                        >
+                          {log.provider}
+                        </span>
+                      </td>
+                      <td>
                         <Badge
                           variant={
                             log.status === "success"
@@ -122,27 +187,65 @@ export default function Logs() {
                           {log.status}
                         </Badge>
                       </td>
-                      <td className="py-2 text-slate-300 font-mono text-xs">
-                        {log.latency_ms.toFixed(0)}ms
+                      <td>
+                        <span
+                          style={{
+                            fontFamily: "JetBrains Mono, monospace",
+                            fontSize: "12px",
+                            color: "var(--text-secondary)",
+                          }}
+                        >
+                          {log.latency_ms.toFixed(0)}ms
+                        </span>
                       </td>
-                      <td className="py-2 font-mono text-xs text-slate-400">
-                        {log.input_tokens} / {log.output_tokens}
+                      <td>
+                        <span
+                          style={{
+                            fontFamily: "JetBrains Mono, monospace",
+                            fontSize: "12px",
+                            color: "var(--text-muted)",
+                          }}
+                        >
+                          {log.input_tokens} / {log.output_tokens}
+                        </span>
                       </td>
-                      <td className="py-2 text-slate-300 font-mono text-xs">
-                        ${log.cost_usd.toFixed(5)}
+                      <td>
+                        <span
+                          style={{
+                            fontFamily: "JetBrains Mono, monospace",
+                            fontSize: "12px",
+                            color: "var(--accent-green)",
+                          }}
+                        >
+                          ${log.cost_usd.toFixed(5)}
+                        </span>
                       </td>
-                      <td className="py-2">
+                      <td>
                         {log.eval_score !== null &&
                         log.eval_score !== undefined ? (
-                          <span className="text-xs text-slate-300">
+                          <span
+                            style={{
+                              fontFamily: "JetBrains Mono, monospace",
+                              fontSize: "12px",
+                              color: "var(--text-secondary)",
+                            }}
+                          >
                             {(log.eval_score * 100).toFixed(1)}%
                           </span>
                         ) : (
-                          <span className="text-slate-600">—</span>
+                          <span style={{ color: "var(--text-muted)" }}>—</span>
                         )}
                       </td>
-                      <td className="py-2 text-slate-400 text-xs">
-                        {new Date(log.created_at).toLocaleString()}
+                      <td className="pr-6">
+                        <span
+                          style={{
+                            fontFamily: "JetBrains Mono, monospace",
+                            fontSize: "11px",
+                            color: "var(--text-muted)",
+                          }}
+                        >
+                          {new Date(log.created_at).toLocaleString()}
+                        </span>
                       </td>
                     </tr>
                   ))}
@@ -151,23 +254,39 @@ export default function Logs() {
             </div>
 
             {/* Pagination */}
-            <div className="flex items-center justify-between mt-4 pt-4 border-t border-slate-700/50">
-              <p className="text-xs text-slate-500">
-                Showing {logs.length} of {meta.total || "?"} logs
+            <div
+              className="flex items-center justify-between px-6 py-3"
+              style={{ borderTop: "1px solid var(--border-subtle)" }}
+            >
+              <p
+                style={{
+                  fontFamily: "JetBrains Mono, monospace",
+                  fontSize: "11px",
+                  color: "var(--text-muted)",
+                }}
+              >
+                {logs.length} of {meta.total || "?"} logs
               </p>
-              <div className="flex gap-2">
+              <div className="flex gap-2 items-center">
                 <button
                   disabled={page <= 1}
                   onClick={() => {
                     searchParams.set("page", String(page - 1));
                     setSearchParams(searchParams);
                   }}
-                  className="px-3 py-1 rounded bg-slate-800 text-xs text-slate-300 disabled:opacity-40"
+                  style={paginationBtn(page <= 1)}
                 >
                   ← Prev
                 </button>
-                <span className="px-3 py-1 text-xs text-slate-400">
-                  Page {page}
+                <span
+                  style={{
+                    fontFamily: "JetBrains Mono, monospace",
+                    fontSize: "11px",
+                    color: "var(--text-muted)",
+                    padding: "0 8px",
+                  }}
+                >
+                  {page}
                 </span>
                 <button
                   disabled={logs.length < limit}
@@ -175,7 +294,7 @@ export default function Logs() {
                     searchParams.set("page", String(page + 1));
                     setSearchParams(searchParams);
                   }}
-                  className="px-3 py-1 rounded bg-slate-800 text-xs text-slate-300 disabled:opacity-40"
+                  style={paginationBtn(logs.length < limit)}
                 >
                   Next →
                 </button>
@@ -183,7 +302,7 @@ export default function Logs() {
             </div>
           </>
         )}
-      </Card>
+      </div>
     </div>
   );
 }

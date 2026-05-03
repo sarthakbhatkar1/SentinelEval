@@ -1,33 +1,88 @@
 import { clsx } from "clsx";
 
-export function Card({ children, className }) {
+/* ── Card ───────────────────────────────────────────────────── */
+export function Card({ children, className, style }) {
   return (
     <div
-      className={clsx(
-        "bg-slate-800/50 border border-slate-700/50 rounded-xl p-6",
-        className,
-      )}
+      className={clsx(className)}
+      style={{
+        background: "var(--bg-surface)",
+        border: "1px solid var(--border)",
+        borderRadius: "2px",
+        padding: "24px",
+        ...style,
+      }}
     >
       {children}
     </div>
   );
 }
 
-export function Badge({ variant = "default", children }) {
-  const styles = {
-    success: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
-    danger: "bg-red-500/10 text-red-400 border-red-500/20",
-    warning: "bg-amber-500/10 text-amber-400 border-amber-500/20",
-    default: "bg-slate-500/10 text-slate-400 border-slate-500/20",
-    info: "bg-blue-500/10 text-blue-400 border-blue-500/20",
-  };
+/* ── SectionHeader ──────────────────────────────────────────── */
+export function SectionHeader({ children }) {
+  return (
+    <div
+      className="flex items-center gap-3"
+      style={{
+        fontFamily: "DM Sans, sans-serif",
+        fontSize: "11px",
+        color: "var(--text-muted)",
+        textTransform: "uppercase",
+        letterSpacing: "0.12em",
+        fontWeight: 500,
+      }}
+    >
+      <span>{children}</span>
+      <div style={{ flex: 1, height: "1px", background: "var(--border)" }} />
+    </div>
+  );
+}
 
+/* ── Badge ──────────────────────────────────────────────────── */
+const BADGE_COLORS = {
+  success: {
+    color: "var(--accent-green)",
+    border: "rgba(34,197,94,0.3)",
+    bg: "rgba(34,197,94,0.08)",
+  },
+  danger: {
+    color: "var(--accent-red)",
+    border: "rgba(255,68,68,0.3)",
+    bg: "rgba(255,68,68,0.08)",
+  },
+  warning: {
+    color: "var(--accent-amber)",
+    border: "rgba(245,158,11,0.3)",
+    bg: "rgba(245,158,11,0.08)",
+  },
+  info: {
+    color: "var(--accent-blue)",
+    border: "rgba(59,130,246,0.3)",
+    bg: "rgba(59,130,246,0.08)",
+  },
+  default: {
+    color: "var(--text-secondary)",
+    border: "var(--border)",
+    bg: "transparent",
+  },
+};
+
+export function Badge({ variant = "default", children }) {
+  const c = BADGE_COLORS[variant] || BADGE_COLORS.default;
   return (
     <span
-      className={clsx(
-        "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border",
-        styles[variant] || styles.default,
-      )}
+      className="inline-flex items-center px-2 py-0.5"
+      style={{
+        fontFamily: "JetBrains Mono, monospace",
+        fontSize: "11px",
+        fontWeight: 500,
+        borderRadius: "2px",
+        border: `1px solid ${c.border}`,
+        background: c.bg,
+        color: c.color,
+        letterSpacing: "0.02em",
+        whiteSpace: "nowrap",
+      }}
     >
       {children}
     </span>
@@ -52,31 +107,65 @@ export function ScoreBadge({ score }) {
 }
 
 export function SeverityBadge({ severity }) {
-  const map = { high: "danger", medium: "warning", low: "success" };
+  const map = {
+    high: "danger",
+    critical: "danger",
+    medium: "warning",
+    low: "success",
+  };
   return <Badge variant={map[severity] || "default"}>{severity}</Badge>;
 }
+
+/* ── Button ─────────────────────────────────────────────────── */
+const BTN_VARIANTS = {
+  primary: {
+    background: "var(--accent-purple)",
+    color: "#fff",
+    border: "none",
+  },
+  secondary: {
+    background: "transparent",
+    color: "var(--text-secondary)",
+    border: "1px solid var(--border)",
+  },
+  danger: { background: "var(--accent-red)", color: "#fff", border: "none" },
+};
 
 export function Button({
   children,
   variant = "primary",
   disabled,
   className,
+  type,
+  onClick,
   ...props
 }) {
-  const styles = {
-    primary: "bg-indigo-600 hover:bg-indigo-500 text-white",
-    secondary: "bg-slate-700 hover:bg-slate-600 text-slate-200",
-    danger: "bg-red-600 hover:bg-red-500 text-white",
-  };
-
+  const v = BTN_VARIANTS[variant] || BTN_VARIANTS.primary;
   return (
     <button
+      type={type}
       disabled={disabled}
-      className={clsx(
-        "px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed",
-        styles[variant],
-        className,
-      )}
+      onClick={onClick}
+      className={clsx("inline-flex items-center gap-2", className)}
+      style={{
+        fontFamily: "DM Sans, sans-serif",
+        fontSize: "13px",
+        fontWeight: 500,
+        letterSpacing: "0.05em",
+        textTransform: "uppercase",
+        borderRadius: "2px",
+        padding: "8px 16px",
+        cursor: disabled ? "not-allowed" : "pointer",
+        opacity: disabled ? 0.5 : 1,
+        transition: "filter 0.15s",
+        ...v,
+      }}
+      onMouseEnter={(e) => {
+        if (!disabled) e.currentTarget.style.filter = "brightness(1.1)";
+      }}
+      onMouseLeave={(e) => {
+        e.currentTarget.style.filter = "none";
+      }}
       {...props}
     >
       {children}
@@ -84,18 +173,57 @@ export function Button({
   );
 }
 
+/* ── Spinner ────────────────────────────────────────────────── */
 export function Spinner() {
   return (
     <div className="flex items-center justify-center py-12">
-      <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-600 border-t-indigo-400" />
+      <div
+        className="h-7 w-7 animate-spin rounded-full border-2"
+        style={{
+          borderColor: "var(--border)",
+          borderTopColor: "var(--accent-purple)",
+        }}
+      />
     </div>
   );
 }
 
-export function EmptyState({ message = "No data yet" }) {
+/* ── EmptyState ─────────────────────────────────────────────── */
+export function EmptyState({ message = "No data yet", hint }) {
   return (
-    <div className="flex items-center justify-center py-16 text-slate-500 text-sm">
-      {message}
+    <div className="flex flex-col items-center justify-center py-16 gap-2">
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        style={{ color: "var(--text-muted)" }}
+      >
+        <rect x="1.5" y="1.5" width="13" height="13" rx="1" />
+        <path d="M5 8h6M8 5v6" />
+      </svg>
+      <p
+        style={{
+          fontFamily: "DM Sans, sans-serif",
+          fontSize: "13px",
+          color: "var(--text-muted)",
+        }}
+      >
+        {message}
+      </p>
+      {hint && (
+        <p
+          style={{
+            fontFamily: "DM Sans, sans-serif",
+            fontSize: "11px",
+            color: "var(--text-muted)",
+          }}
+        >
+          {hint}
+        </p>
+      )}
     </div>
   );
 }

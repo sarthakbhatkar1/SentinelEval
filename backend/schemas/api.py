@@ -31,6 +31,8 @@ class ProviderInfo(BaseModel):
 class TestCase(BaseModel):
     prompt: str
     expected_behavior: str
+    scorer: str | None = None  # per-case scorer override
+    severity: str = "low"
     tags: list[str] = Field(default_factory=list)
 
 
@@ -40,6 +42,7 @@ class EvalRunCreate(BaseModel):
     model: str = "gpt-4o"
     provider: str = "openai"
     scoring_rubric: str = "exact_match"
+    threshold: float = 0.8  # pass/fail gate threshold
 
 
 class PromptResultOut(BaseModel):
@@ -66,6 +69,8 @@ class EvalRunOut(BaseModel):
     scoring_rubric: str
     status: str
     score: float | None = None
+    threshold: float = 0.8
+    gate_passed: bool | None = None
     total_prompts: int = 0
     passed_count: int = 0
     failed_count: int = 0
@@ -161,7 +166,7 @@ class LLMLogOut(BaseModel):
     latency_ms: float = 0.0
     cost_usd: float = 0.0
     status: str = "success"
-    guardrail_results: dict | None = None
+    guardrail_results: list | None = None
     eval_score: float | None = None
     error_message: str | None = None
     created_at: datetime
