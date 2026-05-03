@@ -2,7 +2,7 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# Install dependencies from pyproject.toml
+# Install Python dependencies
 COPY backend/pyproject.toml ./pyproject.toml
 RUN pip install --no-cache-dir pip --upgrade && \
     pip install --no-cache-dir \
@@ -21,6 +21,9 @@ RUN pip install --no-cache-dir pip --upgrade && \
 
 COPY backend/ ./backend/
 
+# Railway injects $PORT; fall back to 8000 for local docker builds.
+# Schema is created automatically by the FastAPI lifespan (init_db / create_all).
+# When alembic migrations are added, replace the CMD with:
+#   CMD ["sh", "-c", "alembic upgrade head && uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
 EXPOSE 8000
-
-CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
