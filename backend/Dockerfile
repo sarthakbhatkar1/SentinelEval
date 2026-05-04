@@ -3,8 +3,7 @@ FROM python:3.11-slim
 WORKDIR /app
 
 # Install Python dependencies
-COPY backend/pyproject.toml ./pyproject.toml
-RUN pip install --no-cache-dir pip --upgrade && \
+pip install --no-cache-dir pip --upgrade && \
     pip install --no-cache-dir \
     "fastapi>=0.115.0" \
     "uvicorn[standard]>=0.30.0" \
