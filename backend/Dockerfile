@@ -16,7 +16,8 @@ RUN pip install --no-cache-dir pip --upgrade && \
     "pyyaml>=6.0" \
     "httpx>=0.27.0" \
     "python-dotenv>=1.0.0" \
-    "numpy>=1.26.0"
+    "numpy>=1.26.0" \
+    "python-multipart>=0.0.9"
 
 COPY backend/ ./backend/
 
