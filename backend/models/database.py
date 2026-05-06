@@ -8,7 +8,13 @@ from backend.config.settings import get_settings
 _settings = get_settings()
 _engine_kwargs: dict = {"echo": False}
 if not _settings.database_url.startswith("sqlite"):
-    _engine_kwargs.update(pool_size=20, max_overflow=10)
+    _engine_kwargs.update(
+        pool_size=20,
+        max_overflow=10,
+        # Supabase pooler (PgBouncer transaction mode) doesn't support
+        # prepared statements — disable asyncpg's statement cache.
+        connect_args={"statement_cache_size": 0},
+    )
 
 engine = create_async_engine(_settings.database_url, **_engine_kwargs)
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
