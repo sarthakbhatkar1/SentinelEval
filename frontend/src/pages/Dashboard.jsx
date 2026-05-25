@@ -37,24 +37,6 @@ const CHART_TOOLTIP_STYLE = {
   fontSize: "12px",
 };
 
-function buildProviderComparison(runs) {
-  const stats = {};
-  for (const r of runs) {
-    if (r.score == null) continue;
-    if (!stats[r.provider])
-      stats[r.provider] = { total: 0, count: 0, passed: 0 };
-    stats[r.provider].total += r.score;
-    stats[r.provider].count += 1;
-    if (r.gate_passed) stats[r.provider].passed += 1;
-  }
-  return Object.entries(stats).map(([provider, s]) => ({
-    provider,
-    avg_score: parseFloat((s.total / s.count).toFixed(4)),
-    runs: s.count,
-    pass_rate: parseFloat(((s.passed / s.count) * 100).toFixed(1)),
-  }));
-}
-
 function StatCard({ label, value, accentColor }) {
   return (
     <div
@@ -96,60 +78,161 @@ function StatCard({ label, value, accentColor }) {
   );
 }
 
+const WINDOWS = [
+  ["24h", "24 hours"],
+  ["7d", "7 days"],
+  ["30d", "30 days"],
+  ["all", "All time"],
+];
+
 export default function Dashboard() {
   const [data, setData] = useState(null);
   const [providers, setProviders] = useState([]);
-  const [allRuns, setAllRuns] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [window, setWindow] = useState("all");
 
   useEffect(() => {
+    setLoading(true);
     Promise.all([
-      api.get("/dashboard"),
+      api.get("/dashboard", { params: { window } }),
       api.get("/providers"),
-      api.get("/runs?limit=100"),
     ])
-      .then(([dash, prov, runs]) => {
+      .then(([dash, prov]) => {
         setData(dash.data);
         setProviders(prov.data || []);
-        setAllRuns(runs.data || []);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, []);
+  }, [window]);
 
-  if (loading) return <Spinner />;
+  if (loading && !data) return <Spinner />;
   if (!data) return <EmptyState message="Could not load dashboard" />;
+
+  const totalCalls = data.total_calls ?? data.total_calls_24h ?? 0;
+  const blockedCalls = data.blocked_calls ?? data.blocked_calls_24h ?? 0;
+  const hitRate = data.guardrail_hit_rate ?? data.guardrail_hit_rate_24h ?? 0;
+  const winLabel = data.window_label || window;
 
   return (
     <div className="space-y-8">
-      {/* Page header */}
-      <div className="page-header">
+      {/* Page header + window selector */}
+      <div
+        className="page-header flex items-center justify-between"
+        style={{ flexWrap: "wrap", gap: "12px" }}
+      >
         <h2>Dashboard</h2>
+        <div className="flex items-center gap-2">
+          <span
+            style={{
+              fontFamily: "JetBrains Mono, monospace",
+              fontSize: "11px",
+              color: "var(--text-muted)",
+              marginRight: "4px",
+            }}
+          >
+            window:
+          </span>
+          {WINDOWS.map(([key, label]) => (
+            <button
+              key={key}
+              onClick={() => setWindow(key)}
+              style={{
+                fontFamily: "JetBrains Mono, monospace",
+                fontSize: "11px",
+                padding: "5px 10px",
+                borderRadius: "2px",
+                border:
+                  window === key
+                    ? "1px solid var(--accent-purple)"
+                    : "1px solid var(--border)",
+                background:
+                  window === key
+                    ? "rgba(124,58,237,0.08)"
+                    : "transparent",
+                color:
+                  window === key
+                    ? "var(--accent-purple)"
+                    : "var(--text-secondary)",
+                cursor: "pointer",
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Stats row */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
         <StatCard
-          label="LLM Calls (24h)"
-          value={data.total_calls_24h}
+          label={`LLM Calls (${winLabel})`}
+          value={totalCalls}
           accentColor="var(--text-primary)"
         />
         <StatCard
-          label="Guardrail Blocks (24h)"
-          value={data.blocked_calls_24h}
+          label={`Guardrail Blocks (${winLabel})`}
+          value={blockedCalls}
           accentColor="var(--accent-red)"
         />
         <StatCard
           label="Guardrail Hit Rate"
-          value={`${(data.guardrail_hit_rate_24h * 100).toFixed(1)}%`}
+          value={`${(hitRate * 100).toFixed(1)}%`}
           accentColor="var(--accent-amber)"
         />
         <StatCard
-          label="Total Cost"
-          value={`$${data.total_cost_usd.toFixed(4)}`}
+          label={`Cost (${winLabel})`}
+          value={`$${(data.total_cost_usd ?? 0).toFixed(4)}`}
           accentColor="var(--accent-green)"
         />
+        <StatCard
+          label="Active Runs"
+          value={data.active_runs ?? 0}
+          accentColor="var(--accent-blue)"
+        />
       </div>
+
+      {/* Cost by provider (only shown if there's any non-zero cost) */}
+      {(data.cost_by_provider || []).some((p) => p.cost_usd > 0) && (
+        <Card>
+          <SectionHeader>Cost by Provider ({winLabel})</SectionHeader>
+          <div className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-3">
+            {data.cost_by_provider
+              .filter((p) => p.cost_usd > 0)
+              .map((p) => (
+                <div
+                  key={p.provider}
+                  className="px-3 py-2"
+                  style={{
+                    background: "var(--bg-elevated)",
+                    border: "1px solid var(--border)",
+                    borderRadius: "2px",
+                  }}
+                >
+                  <p
+                    style={{
+                      fontFamily: "DM Sans, sans-serif",
+                      fontSize: "11px",
+                      color: "var(--text-muted)",
+                      textTransform: "capitalize",
+                    }}
+                  >
+                    {p.provider}
+                  </p>
+                  <p
+                    className="mt-1 leading-none"
+                    style={{
+                      fontFamily: "JetBrains Mono, monospace",
+                      fontSize: "20px",
+                      color: "var(--accent-green)",
+                    }}
+                  >
+                    ${p.cost_usd.toFixed(4)}
+                  </p>
+                </div>
+              ))}
+          </div>
+        </Card>
+      )}
 
       {/* Active providers */}
       <div>
@@ -243,11 +326,10 @@ export default function Dashboard() {
         </Card>
       )}
 
-      {/* Provider score comparison */}
-      {allRuns.length > 0 &&
+      {/* Provider score comparison — data comes from backend SQL aggregation over all runs */}
+      {(data.provider_comparison?.length ?? 0) > 0 &&
         (() => {
-          const comparison = buildProviderComparison(allRuns);
-          if (comparison.length < 1) return null;
+          const comparison = data.provider_comparison;
           return (
             <Card>
               <SectionHeader>
@@ -399,6 +481,11 @@ export default function Dashboard() {
                         textDecoration: "none",
                       }}
                     >
+                      {run.sequence_num != null && (
+                        <span style={{ color: "var(--text-muted)", marginRight: "6px" }}>
+                          #{run.sequence_num}
+                        </span>
+                      )}
                       {run.suite_name}
                     </Link>
                   </td>

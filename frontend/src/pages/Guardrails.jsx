@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import api from "../api/client";
 import {
   Card,
@@ -14,6 +14,19 @@ export default function Guardrails() {
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  // Predefined catalog — fetched once, drives the "Predefined Guardrails"
+  // section so users can see exactly what's enabled by default.
+  const [catalog, setCatalog] = useState(null);
+  useEffect(() => {
+    api
+      .get("/guardrails/catalog")
+      .then((res) => setCatalog(res.data))
+      .catch(() => {});
+  }, []);
+
+  const preChecks = (catalog?.checks || []).filter((c) => c.direction === "input");
+  const postChecks = (catalog?.checks || []).filter((c) => c.direction === "output");
 
   const handleCheck = async () => {
     if (!text.trim()) return;
@@ -50,10 +63,171 @@ export default function Guardrails() {
     transition: "all 0.15s",
   });
 
+  const renderCheckRow = (c) => (
+    <div
+      key={c.name}
+      className="flex items-start gap-3 px-4 py-3"
+      style={{
+        background: "var(--bg-elevated)",
+        border: "1px solid var(--border-subtle)",
+        borderRadius: "2px",
+      }}
+    >
+      <div className="flex-1">
+        <div className="flex items-center gap-2 mb-1 flex-wrap">
+          <span
+            style={{
+              fontFamily: "JetBrains Mono, monospace",
+              fontSize: "12px",
+              fontWeight: 600,
+              color: "var(--text-primary)",
+            }}
+          >
+            {c.name}
+          </span>
+          <SeverityBadge severity={c.default_severity} />
+        </div>
+        <p
+          style={{
+            fontFamily: "DM Sans, sans-serif",
+            fontSize: "12px",
+            color: "var(--text-muted)",
+          }}
+        >
+          {c.description}
+        </p>
+      </div>
+    </div>
+  );
+
   return (
     <div className="max-w-3xl space-y-6">
       <div className="page-header">
-        <h2>Guardrails Check</h2>
+        <h2>Guardrails</h2>
+      </div>
+
+      {/* ── Predefined catalog ─────────────────────────────────────────── */}
+      {catalog && (
+        <Card className="space-y-5">
+          <div>
+            <SectionHeader>Predefined Guardrails</SectionHeader>
+            <p
+              style={{
+                fontFamily: "DM Sans, sans-serif",
+                fontSize: "13px",
+                color: "var(--text-secondary)",
+                marginTop: "6px",
+              }}
+            >
+              SentinelEval ships with {catalog.checks.length} built-in
+              checks across pre- and post-call. They run on every eval
+              run by default (preset: <strong>{catalog.default_preset}</strong>),
+              with no configuration required. You can override the preset
+              or disable individual checks per run.
+            </p>
+          </div>
+
+          <div>
+            <p
+              className="uppercase mb-2"
+              style={{
+                fontFamily: "JetBrains Mono, monospace",
+                fontSize: "10px",
+                color: "var(--text-muted)",
+                letterSpacing: "0.1em",
+              }}
+            >
+              Pre-call ({preChecks.length}) — applied to the user prompt
+            </p>
+            <div className="space-y-2">{preChecks.map(renderCheckRow)}</div>
+          </div>
+
+          <div>
+            <p
+              className="uppercase mb-2"
+              style={{
+                fontFamily: "JetBrains Mono, monospace",
+                fontSize: "10px",
+                color: "var(--text-muted)",
+                letterSpacing: "0.1em",
+              }}
+            >
+              Post-call ({postChecks.length}) — applied to the model response
+            </p>
+            <div className="space-y-2">{postChecks.map(renderCheckRow)}</div>
+          </div>
+
+          <div>
+            <p
+              className="uppercase mb-2"
+              style={{
+                fontFamily: "JetBrains Mono, monospace",
+                fontSize: "10px",
+                color: "var(--text-muted)",
+                letterSpacing: "0.1em",
+              }}
+            >
+              Presets
+            </p>
+            <div className="space-y-2">
+              {catalog.presets.map((p) => (
+                <div
+                  key={p.name}
+                  className="flex items-start gap-3 px-4 py-3"
+                  style={{
+                    background: "var(--bg-elevated)",
+                    border:
+                      p.name === catalog.default_preset
+                        ? "1px solid var(--accent-purple)"
+                        : "1px solid var(--border-subtle)",
+                    borderRadius: "2px",
+                  }}
+                >
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 mb-1 flex-wrap">
+                      <span
+                        style={{
+                          fontFamily: "JetBrains Mono, monospace",
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          color: "var(--text-primary)",
+                        }}
+                      >
+                        {p.name}
+                      </span>
+                      {p.name === catalog.default_preset && (
+                        <Badge variant="info">default</Badge>
+                      )}
+                      <span
+                        style={{
+                          fontFamily: "DM Sans, sans-serif",
+                          fontSize: "11px",
+                          color: "var(--text-muted)",
+                        }}
+                      >
+                        blocks at: <strong>{p.block_at}</strong>
+                      </span>
+                    </div>
+                    <p
+                      style={{
+                        fontFamily: "DM Sans, sans-serif",
+                        fontSize: "12px",
+                        color: "var(--text-muted)",
+                      }}
+                    >
+                      {p.description}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {/* ── Interactive checker ────────────────────────────────────────── */}
+      <div className="page-header">
+        <h2>Test a Guardrail Check</h2>
       </div>
 
       <Card className="space-y-5">
