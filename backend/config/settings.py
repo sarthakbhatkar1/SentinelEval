@@ -17,17 +17,22 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://sentineleval:sentineleval@db:5432/sentineleval"
     redis_url: str = "redis://redis:6379/0"
 
-    openai_api_key: str = ""
-    azure_api_key: str = ""
+    # No provider API keys live here. SentinelEval is BYOK-only:
+    # all keys are supplied per-request and never persisted. See SECURITY.md.
+    # Non-secret base URLs remain server-configured because they're operator
+    # decisions (which Azure deployment, which local Ollama instance), not
+    # user secrets.
     azure_api_base: str = ""
     azure_api_version: str = "2024-02-01"
-    anthropic_api_key: str = ""
     ollama_api_base: str = "http://ollama:11434"
 
     app_env: str = "development"
     log_level: str = "INFO"
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
 
+    # Defaults for the llm_judge scorer. The judge key itself is BYOK —
+    # the eval request carries `judge_api_key`. If absent, llm_judge is
+    # rejected with a 400 before the run starts.
     judge_model: str = "gpt-4o"
     judge_provider: str = "openai"
 

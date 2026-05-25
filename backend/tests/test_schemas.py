@@ -25,13 +25,21 @@ class TestSchemaValidation:
             suite_name="test",
             test_cases=[TestCase(prompt="Q", expected_behavior="A")],
         )
-        assert run.model == "gpt-4o"
-        assert run.provider == "openai"
+        # Defaults target the mock provider so the zero-setup demo path
+        # works without anyone configuring keys.
+        assert run.model == "mock/echo"
+        assert run.provider == "mock"
         assert run.scoring_rubric == "exact_match"
+        # BYOK fields default to None — supplied per-request, never persisted.
+        assert run.api_key is None
+        assert run.judge_api_key is None
+        assert run.fallback_api_key is None
 
     def test_red_team_create_defaults(self):
         job = RedTeamCreate()
-        assert job.model == "gpt-4o"
+        assert job.model == "mock/echo"
+        assert job.provider == "mock"
+        assert job.api_key is None
         assert len(job.attack_categories) == 5
 
     def test_guardrail_check_defaults(self):

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy import select, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,7 +15,8 @@ from backend.schemas.api import (
     RedTeamJobOut,
     RedTeamResultOut,
 )
-from backend.core.redteam import run_red_team
+from backend.core.router import get_router
+from backend.core.runner import execute_redteam_in_background
 
 router = APIRouter(prefix="/api/v1/redteam", tags=["red-team"])
 
@@ -23,8 +24,32 @@ router = APIRouter(prefix="/api/v1/redteam", tags=["red-team"])
 @router.post("", response_model=APIResponse[RedTeamJobOut])
 async def create_red_team_job(
     body: RedTeamCreate,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ):
+    # Custom provider needs base_url even if no key is required.
+    if body.provider == "custom":
+        if not body.provider_config or not body.provider_config.base_url:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "provider='custom' requires provider_config.base_url "
+                    "pointing at your self-hosted endpoint."
+                ),
+            )
+
+    # BYOK gate — refuse paid providers without a key before we write anything.
+    prov = get_router().providers.get(body.provider, {})
+    if prov.get("requires_key", True) and not (body.api_key and body.api_key.strip()):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Provider '{body.provider}' requires an API key. "
+                f"Red-team jobs make many calls against the target model — "
+                f"supply api_key in the request body. Never persisted."
+            ),
+        )
+
     job = RedTeamJob(
         job_id=uuid.uuid4(),
         model=body.model,
@@ -34,16 +59,13 @@ async def create_red_team_job(
     )
     db.add(job)
     await db.flush()
-
-    await run_red_team(
-        db=db,
-        job_id=job.job_id,
-        model=body.model,
-        provider=body.provider,
-        attack_categories=body.attack_categories,
-    )
-
+    await db.commit()
     await db.refresh(job)
+
+    # Schedule the campaign — 25 calls against a paid provider is the
+    # whole reason we can't block the HTTP request here.
+    background_tasks.add_task(execute_redteam_in_background, job.job_id, body)
+
     return APIResponse(data=RedTeamJobOut.model_validate(job))
 
 

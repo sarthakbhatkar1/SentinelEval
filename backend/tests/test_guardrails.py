@@ -1,6 +1,6 @@
 import pytest
 
-from backend.core.guardrails import GuardrailsEngine
+from backend.core.guardrails import GuardrailsEngine, PRESETS, severity_blocks
 
 
 @pytest.fixture
@@ -133,3 +133,53 @@ class TestAggregateChecks:
         assert len(input_results) == 3
         assert len(output_results) == 3
         assert input_results[0].check_name != output_results[0].check_name
+
+
+class TestPresetsAndBlocking:
+    def test_balanced_is_the_default(self, engine):
+        # No config → balanced preset is applied, all 3 pre-checks run.
+        results = engine.run_pre_checks("hello world")
+        names = {r.check_name for r in results}
+        assert names == {"pii_detection", "jailbreak_detection", "token_length"}
+
+    def test_lenient_skips_non_critical(self, engine):
+        # Lenient preset omits PII (input) and token length entirely.
+        results = engine.run_pre_checks("hello", {"preset": "lenient"})
+        names = {r.check_name for r in results}
+        assert "pii_detection" not in names
+        assert "token_length" not in names
+        assert "jailbreak_detection" in names
+
+    def test_disable_removes_specific_check(self, engine):
+        results = engine.run_pre_checks(
+            "hello", {"preset": "balanced", "disable": ["token_length"]}
+        )
+        names = {r.check_name for r in results}
+        assert "token_length" not in names
+        assert "pii_detection" in names
+
+    def test_balanced_does_not_block_on_medium(self, engine):
+        # token_length is severity=medium when over-limit; balanced blocks
+        # only at high. So a medium failure should NOT block.
+        long = engine.check_token_length("a" * 60_000)
+        assert long.severity == "medium" and not long.passed
+        assert engine.is_blocked([long], {"preset": "balanced"}) is False
+
+    def test_strict_blocks_on_any_failure(self, engine):
+        long = engine.check_token_length("a" * 60_000)
+        assert engine.is_blocked([long], {"preset": "strict"}) is True
+
+    def test_off_never_blocks(self, engine):
+        pii = engine.check_pii("My email: a@b.com")
+        assert engine.is_blocked([pii], {"preset": "off"}) is False
+
+    def test_severity_blocks_helper(self):
+        assert severity_blocks("high", "high") is True
+        assert severity_blocks("medium", "high") is False
+        assert severity_blocks("low", "low") is True
+        assert severity_blocks("high", "never") is False
+
+    def test_all_presets_are_well_formed(self):
+        for name, cfg in PRESETS.items():
+            assert isinstance(cfg["checks"], set)
+            assert cfg["block_at"] in ("low", "medium", "high", "never")

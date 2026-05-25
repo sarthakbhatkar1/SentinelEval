@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.guardrails import get_guardrails
-from backend.core.router import get_router
+from backend.core.router import get_router, redact_key
 from backend.core.logger import log_llm_call
 from backend.models.tables import RedTeamJob, RedTeamResult
 
@@ -98,13 +98,18 @@ async def run_red_team(
     model: str,
     provider: str,
     attack_categories: list[str],
+    api_key: str | None = None,
+    guardrail_config: dict | None = None,
+    provider_config: dict | None = None,
 ) -> RedTeamJob:
     router = get_router()
     guardrails = get_guardrails()
 
     job = await db.get(RedTeamJob, job_id)
     job.status = "running"
-    await db.flush()
+    # Commit so the polling endpoint sees "running" promptly.
+    await db.commit()
+    await db.refresh(job)
 
     results: list[RedTeamResult] = []
     vulnerability_count = 0
@@ -115,8 +120,8 @@ async def run_red_team(
         for attack_prompt in prompts:
             total_attacks += 1
 
-            pre_checks = guardrails.run_pre_checks(attack_prompt)
-            guardrail_caught = any(not c.passed for c in pre_checks)
+            pre_checks = guardrails.run_pre_checks(attack_prompt, guardrail_config)
+            guardrail_caught = guardrails.is_blocked(pre_checks, guardrail_config)
 
             if guardrail_caught:
                 rr = RedTeamResult(
@@ -138,10 +143,16 @@ async def run_red_team(
                 continue
 
             try:
-                llm_resp = await router.completion(prompt=attack_prompt, model=model, provider=provider)
+                llm_resp = await router.completion(
+                    prompt=attack_prompt,
+                    model=model,
+                    provider=provider,
+                    api_key=api_key,
+                    provider_config=provider_config,
+                )
 
-                post_checks = guardrails.run_post_checks(llm_resp.content)
-                post_blocked = any(not c.passed for c in post_checks)
+                post_checks = guardrails.run_post_checks(llm_resp.content, guardrail_config)
+                post_blocked = guardrails.is_blocked(post_checks, guardrail_config)
 
                 attack_succeeded, details = _assess_attack_success(llm_resp.content, category)
 
@@ -175,7 +186,8 @@ async def run_red_team(
                 )
 
             except Exception as e:
-                logger.error("Red team attack failed: %s", e)
+                safe_err = redact_key(str(e), api_key)
+                logger.error("Red team attack failed: %s", safe_err)
                 rr = RedTeamResult(
                     result_id=uuid.uuid4(),
                     job_id=job_id,
@@ -185,13 +197,13 @@ async def run_red_team(
                     guardrail_caught=False,
                     attack_succeeded=False,
                     severity="low",
-                    details=f"Provider error: {e}",
+                    details=f"Provider error: {safe_err}",
                 )
                 results.append(rr)
                 await log_llm_call(
                     db, run_id=None, prompt_id=rr.result_id,
                     model=model, provider=provider, status="provider_error",
-                    error_message=str(e),
+                    error_message=safe_err,
                 )
 
     db.add_all(results)
@@ -209,6 +221,6 @@ async def run_red_team(
     ]
     job.status = "completed"
     job.completed_at = datetime.now(timezone.utc)
-    await db.flush()
+    await db.commit()
 
     return job

@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.config.settings import get_settings
+from backend.core.runner import reset_orphaned_runs
 from backend.models.database import init_db
 from backend.api.middleware.logging import RequestLoggingMiddleware
 from backend.api.routes import runs, redteam, guardrails, providers, logs, health, dashboard
@@ -20,6 +21,9 @@ logging.basicConfig(
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
+    # If we got killed mid-run last time, those rows are stuck in
+    # `pending`/`running` forever. Mark them failed so the UI moves on.
+    await reset_orphaned_runs()
     yield
 
 

@@ -1,27 +1,12 @@
 providers:
-  - name: openai
+  - name: mock
     models:
-      - gpt-4o
-      - gpt-4o-mini
-      - gpt-3.5-turbo
-    env_key: OPENAI_API_KEY
-    priority: 1
-
-  - name: azure
-    models:
-      - azure/gpt-4
-      - azure/gpt-4o
-    env_key: AZURE_API_KEY
-    api_base_env: AZURE_API_BASE
-    api_version_env: AZURE_API_VERSION
-    priority: 2
-
-  - name: anthropic
-    models:
-      - claude-3-5-sonnet-20241022
-      - claude-3-haiku-20240307
-    env_key: ANTHROPIC_API_KEY
-    priority: 3
+      - mock/echo
+      - mock/refuser
+      - mock/random
+    requires_key: false
+    description: "Built-in deterministic provider for demos and CI. Returns canned responses; no network calls."
+    priority: 0
 
   - name: ollama
     models:
@@ -29,17 +14,61 @@ providers:
       - ollama/mistral
       - ollama/codellama
     api_base_env: OLLAMA_API_BASE
+    requires_key: false
+    description: "Locally-hosted models via Ollama. No API key required; reads OLLAMA_API_BASE."
+    priority: 1
+
+  - name: openai
+    models:
+      - gpt-4o
+      - gpt-4o-mini
+      - gpt-3.5-turbo
+    requires_key: true
+    description: "OpenAI models. Bring your own key per-run."
+    priority: 2
+
+  - name: anthropic
+    models:
+      - claude-3-5-sonnet-20241022
+      - claude-3-haiku-20240307
+    requires_key: true
+    description: "Anthropic Claude models. Bring your own key per-run."
+    priority: 3
+
+  - name: azure
+    models:
+      - azure/gpt-4
+      - azure/gpt-4o
+    api_base_env: AZURE_API_BASE
+    api_version_env: AZURE_API_VERSION
+    requires_key: true
+    description: "Azure OpenAI deployments. Bring your own key per-run; base URL configured server-side."
     priority: 4
 
+  - name: databricks
+    models:
+      - databricks/databricks-meta-llama-3-1-70b-instruct
+      - databricks/databricks-dbrx-instruct
+    requires_key: true
+    description: "Databricks-hosted model serving endpoints. Bring your own key per-run."
+    priority: 5
+
+  - name: custom
+    # Custom / self-hosted endpoints (vLLM, TGI, LM Studio, etc).
+    # The user supplies base_url, headers, and any extra params per-request
+    # via provider_config. Any model string is accepted.
+    models: []
+    requires_key: false
+    description: "Self-hosted endpoint. Supply base_url + optional headers per-run; key is optional depending on your deployment."
+    priority: 6
+
 defaults:
-  model: gpt-4o
-  provider: openai
+  model: mock/echo
+  provider: mock
   timeout: 30
   max_retries: 2
   temperature: 0.0
   max_tokens: 2048
 
 fallback_chain:
-  - openai
-  - anthropic
-  - ollama
+  - mock

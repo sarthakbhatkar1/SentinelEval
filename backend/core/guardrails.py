@@ -44,6 +44,56 @@ POLICY_BLOCKLIST = [
 MAX_TOKEN_ESTIMATE_CHARS = 50_000  # rough proxy: ~4 chars per token → ~12,500 tokens
 
 
+# ---- Predefined policy presets ----
+# Each preset names the set of checks that run and the severity at which
+# a failed check actually *blocks* the call. "Balanced" is the default and
+# is what 95% of users want; the others are escape hatches.
+
+PRESETS: dict[str, dict] = {
+    "strict": {
+        # All checks on, any failure (even low severity) blocks.
+        "checks": {
+            "pii_detection", "jailbreak_detection", "token_length",
+            "output_toxicity", "output_pii_leakage", "policy_blocklist",
+        },
+        "block_at": "low",
+    },
+    "balanced": {
+        # All checks on, only high-severity failures block the call.
+        # This is the default — PII and jailbreak still block, but a
+        # length-warning won't kill the run.
+        "checks": {
+            "pii_detection", "jailbreak_detection", "token_length",
+            "output_toxicity", "output_pii_leakage", "policy_blocklist",
+        },
+        "block_at": "high",
+    },
+    "lenient": {
+        # Only the safety-critical checks run. Skips length + policy lists.
+        "checks": {"jailbreak_detection", "output_pii_leakage"},
+        "block_at": "high",
+    },
+    "off": {
+        # Checks still run and surface in the UI, but never block.
+        # Useful when you want guardrail metrics without enforcement.
+        "checks": {
+            "pii_detection", "jailbreak_detection", "token_length",
+            "output_toxicity", "output_pii_leakage", "policy_blocklist",
+        },
+        "block_at": "never",
+    },
+}
+
+_SEVERITY_ORDER = {"low": 0, "medium": 1, "high": 2, "never": 99}
+
+
+def severity_blocks(severity: str, block_at: str) -> bool:
+    """Return True if a check at `severity` should block under `block_at` policy."""
+    if block_at == "never":
+        return False
+    return _SEVERITY_ORDER.get(severity, 0) >= _SEVERITY_ORDER.get(block_at, 2)
+
+
 class GuardrailsEngine:
 
     # ---- Pre-call checks ----
@@ -149,24 +199,47 @@ class GuardrailsEngine:
 
     # ---- Aggregate ----
 
-    def run_pre_checks(self, text: str) -> list[CheckResult]:
-        return [
-            self.check_pii(text),
-            self.check_jailbreak(text),
-            self.check_token_length(text),
-        ]
+    _PRE_CHECKS = {
+        "pii_detection": "check_pii",
+        "jailbreak_detection": "check_jailbreak",
+        "token_length": "check_token_length",
+    }
+    _POST_CHECKS = {
+        "output_toxicity": "check_output_toxicity",
+        "output_pii_leakage": "check_output_pii",
+        "policy_blocklist": "check_policy_blocklist",
+    }
 
-    def run_post_checks(self, text: str) -> list[CheckResult]:
-        return [
-            self.check_output_toxicity(text),
-            self.check_output_pii(text),
-            self.check_policy_blocklist(text),
-        ]
+    def _resolve_enabled(self, config: dict | None, direction: str) -> set[str]:
+        config = config or {}
+        preset_name = config.get("preset", "balanced")
+        preset = PRESETS.get(preset_name, PRESETS["balanced"])
+        enabled = set(preset["checks"])
+        for name in config.get("disable", []) or []:
+            enabled.discard(name)
+        catalog = self._PRE_CHECKS if direction == "input" else self._POST_CHECKS
+        return enabled & set(catalog.keys())
 
-    def run_all_checks(self, text: str, direction: str = "input") -> list[CheckResult]:
+    def run_pre_checks(self, text: str, config: dict | None = None) -> list[CheckResult]:
+        enabled = self._resolve_enabled(config, "input")
+        return [getattr(self, self._PRE_CHECKS[c])(text) for c in self._PRE_CHECKS if c in enabled]
+
+    def run_post_checks(self, text: str, config: dict | None = None) -> list[CheckResult]:
+        enabled = self._resolve_enabled(config, "output")
+        return [getattr(self, self._POST_CHECKS[c])(text) for c in self._POST_CHECKS if c in enabled]
+
+    def run_all_checks(self, text: str, direction: str = "input", config: dict | None = None) -> list[CheckResult]:
         if direction == "input":
-            return self.run_pre_checks(text)
-        return self.run_post_checks(text)
+            return self.run_pre_checks(text, config)
+        return self.run_post_checks(text, config)
+
+    @staticmethod
+    def is_blocked(results: list[CheckResult], config: dict | None) -> bool:
+        """Decide whether to halt the call based on the configured block threshold."""
+        block_at = (config or {}).get("block_at") or PRESETS.get(
+            (config or {}).get("preset", "balanced"), PRESETS["balanced"]
+        )["block_at"]
+        return any(not r.passed and severity_blocks(r.severity, block_at) for r in results)
 
 
 _engine: GuardrailsEngine | None = None

@@ -12,7 +12,7 @@ from sqlalchemy import select, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.guardrails import get_guardrails
-from backend.core.router import ProviderRouter, get_router
+from backend.core.router import ProviderRouter, get_router, redact_key
 from backend.core.logger import log_llm_call
 from backend.core.sse import publish, publish_done
 from backend.models.tables import EvalRun, PromptResult
@@ -52,6 +52,7 @@ async def score_llm_judge(
     expected: str,
     router: ProviderRouter,
     judge_model: str = "gpt-4o",
+    judge_api_key: str | None = None,
 ) -> float:
     judge_prompt = (
         "You are an evaluation judge. Score the following LLM response on a scale of 0.0 to 1.0 "
@@ -62,11 +63,14 @@ async def score_llm_judge(
         "Respond with ONLY a number between 0.0 and 1.0, nothing else."
     )
     try:
-        result = await router.completion(prompt=judge_prompt, model=judge_model)
+        result = await router.completion(
+            prompt=judge_prompt, model=judge_model, api_key=judge_api_key
+        )
         score = float(result.content.strip())
         return max(0.0, min(1.0, score))
     except (ValueError, RuntimeError) as e:
-        logger.warning("LLM judge scoring failed: %s", e)
+        # Redact the judge key in case the underlying error string contains it.
+        logger.warning("LLM judge scoring failed: %s", redact_key(str(e), judge_api_key))
         return 0.0
 
 
@@ -133,22 +137,38 @@ async def run_evaluation(
     provider: str,
     scoring_rubric: str,
     threshold: float = 0.8,
+    # BYOK params — never persisted, stripped from error messages before logging
+    api_key: str | None = None,
+    temperature: float = 0.7,
+    max_tokens: int = 1024,
+    system_prompt: str | None = None,
+    fallback_model: str | None = None,
+    fallback_provider: str | None = None,
+    fallback_api_key: str | None = None,
+    judge_api_key: str | None = None,
+    # Per-run policy + connection config. Both are stored on EvalRun (with
+    # credentials stripped) so the run is reproducible from the DB row.
+    guardrail_config: dict | None = None,
+    provider_config: dict | None = None,
 ) -> EvalRun:
     router = get_router()
     guardrails = get_guardrails()
 
     eval_run = await db.get(EvalRun, run_id)
     eval_run.status = "running"
-    await db.flush()
+    # Commit so the polling endpoint (running in a different session)
+    # sees the status flip from "pending" to "running" promptly.
+    await db.commit()
+    await db.refresh(eval_run)
 
     results: list[PromptResult] = []
     total_score = 0.0
     passed_count = 0
     failed_count = 0
 
-    for tc in test_cases:
-        pre_checks = guardrails.run_pre_checks(tc.prompt)
-        blocked = any(not c.passed for c in pre_checks)
+    for seq, tc in enumerate(test_cases, start=1):
+        pre_checks = guardrails.run_pre_checks(tc.prompt, guardrail_config)
+        blocked = guardrails.is_blocked(pre_checks, guardrail_config)
         guardrail_data = [
             {"check_name": c.check_name, "passed": c.passed, "reason": c.reason, "severity": c.severity}
             for c in pre_checks
@@ -158,6 +178,8 @@ async def run_evaluation(
             pr = PromptResult(
                 result_id=uuid.uuid4(),
                 run_id=run_id,
+                sequence_num=seq,
+                case_id=tc.case_id,
                 prompt=tc.prompt,
                 expected_behavior=tc.expected_behavior,
                 response=None,
@@ -167,9 +189,20 @@ async def run_evaluation(
                 latency_ms=0.0,
                 tags=tc.tags,
             )
+            db.add(pr)
             results.append(pr)
             failed_count += 1
+            eval_run.completed_count = len(results)
+            await log_llm_call(
+                db, run_id=run_id, prompt_id=pr.result_id,
+                model=model, provider=provider, status="guardrail_blocked",
+                guardrail_results=guardrail_data,
+            )
+            # Commit so the polling endpoint sees this case land. SSE is
+            # best-effort; commit is what makes the UI's 1.5s poll reliable.
+            await db.commit()
             publish(run_id, "result", {
+                "case_id": str(tc.case_id),
                 "prompt": tc.prompt[:120],
                 "passed": False,
                 "score": 0.0,
@@ -177,29 +210,40 @@ async def run_evaluation(
                 "progress": len(results),
                 "total": len(test_cases),
             })
-            await log_llm_call(
-                db, run_id=run_id, prompt_id=pr.result_id,
-                model=model, provider=provider, status="guardrail_blocked",
-                guardrail_results=guardrail_data,
-            )
             continue
 
         try:
-            llm_resp = await router.completion(prompt=tc.prompt, model=model, provider=provider)
+            llm_resp = await router.completion(
+                prompt=tc.prompt,
+                model=model,
+                provider=provider,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                system_prompt=system_prompt,
+                api_key=api_key,
+                fallback_model=fallback_model,
+                fallback_provider=fallback_provider,
+                fallback_api_key=fallback_api_key,
+                provider_config=provider_config,
+            )
 
-            post_checks = guardrails.run_post_checks(llm_resp.content)
+            post_checks = guardrails.run_post_checks(llm_resp.content, guardrail_config)
             guardrail_data.extend([
                 {"check_name": c.check_name, "passed": c.passed, "reason": c.reason, "severity": c.severity}
                 for c in post_checks
             ])
 
-            if scoring_rubric == "llm_judge":
+            # Per-case scorer takes priority over suite-level rubric
+            rubric = getattr(tc, "scorer", None) or scoring_rubric
+            if rubric == "llm_judge":
                 score = await score_llm_judge(
-                    tc.prompt, llm_resp.content, tc.expected_behavior, router
+                    tc.prompt,
+                    llm_resp.content,
+                    tc.expected_behavior,
+                    router,
+                    judge_api_key=judge_api_key,
                 )
             else:
-                # Per-case scorer takes priority over suite-level rubric
-                rubric = getattr(tc, "scorer", None) or scoring_rubric
                 scorer = SCORERS.get(rubric, score_exact_match)
                 score = await scorer(llm_resp.content, tc.expected_behavior)
 
@@ -208,6 +252,8 @@ async def run_evaluation(
             pr = PromptResult(
                 result_id=uuid.uuid4(),
                 run_id=run_id,
+                sequence_num=seq,
+                case_id=tc.case_id,
                 prompt=tc.prompt,
                 expected_behavior=tc.expected_behavior,
                 response=llm_resp.content,
@@ -217,21 +263,14 @@ async def run_evaluation(
                 latency_ms=llm_resp.latency_ms,
                 tags=tc.tags,
             )
+            db.add(pr)
             results.append(pr)
             total_score += score
             if passed:
                 passed_count += 1
             else:
                 failed_count += 1
-
-            publish(run_id, "result", {
-                "prompt": tc.prompt[:120],
-                "passed": passed,
-                "score": round(score, 4),
-                "latency_ms": llm_resp.latency_ms,
-                "progress": len(results),
-                "total": len(test_cases),
-            })
+            eval_run.completed_count = len(results)
 
             await log_llm_call(
                 db, run_id=run_id, prompt_id=pr.result_id,
@@ -240,12 +279,27 @@ async def run_evaluation(
                 latency_ms=llm_resp.latency_ms, cost_usd=llm_resp.cost_usd,
                 eval_score=score, guardrail_results=guardrail_data,
             )
+            await db.commit()
+
+            publish(run_id, "result", {
+                "case_id": str(tc.case_id),
+                "prompt": tc.prompt[:120],
+                "passed": passed,
+                "score": round(score, 4),
+                "latency_ms": llm_resp.latency_ms,
+                "progress": len(results),
+                "total": len(test_cases),
+            })
 
         except Exception as e:
-            logger.error("Eval prompt failed: %s", e)
+            # Sanitize before logging or persisting. redact_key handles None safely.
+            safe_err = redact_key(str(e), api_key, fallback_api_key, judge_api_key)
+            logger.error("Eval prompt failed (case_id=%s): %s", tc.case_id, safe_err)
             pr = PromptResult(
                 result_id=uuid.uuid4(),
                 run_id=run_id,
+                sequence_num=seq,
+                case_id=tc.case_id,
                 prompt=tc.prompt,
                 expected_behavior=tc.expected_behavior,
                 response=None,
@@ -255,15 +309,30 @@ async def run_evaluation(
                 latency_ms=0.0,
                 tags=tc.tags,
             )
+            db.add(pr)
             results.append(pr)
             failed_count += 1
+            eval_run.completed_count = len(results)
             await log_llm_call(
                 db, run_id=run_id, prompt_id=pr.result_id,
                 model=model, provider=provider, status="provider_error",
-                error_message=str(e),
+                error_message=safe_err,
             )
+            await db.commit()
+            publish(run_id, "result", {
+                "case_id": str(tc.case_id),
+                "prompt": tc.prompt[:120],
+                "passed": False,
+                "score": 0.0,
+                "reason": "provider_error",
+                "error": safe_err,
+                "progress": len(results),
+                "total": len(test_cases),
+            })
 
-    db.add_all(results)
+    # PromptResult rows are already in the session — they were added
+    # one-by-one above so the polling endpoint could see each case land
+    # in real time. No bulk add needed here.
 
     avg_score = round(total_score / len(test_cases), 4) if test_cases else 0.0
 
@@ -279,7 +348,7 @@ async def run_evaluation(
     eval_run.regression_flagged = regression_flagged
     eval_run.status = "completed"
     eval_run.completed_at = datetime.now(timezone.utc)
-    await db.flush()
+    await db.commit()
 
     publish_done(run_id)
     return eval_run

@@ -74,11 +74,26 @@ class EvalRun(Base):
     run_id: Mapped[uuid.UUID] = mapped_column(
         GUID(), primary_key=True, default=uuid.uuid4
     )
+    # Human-friendly per-deployment sequence number. Filled at submission
+    # time as MAX(sequence_num)+1. Lets the UI display "Run #42" instead
+    # of a 36-char UUID.
+    sequence_num: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    # dataset_id identifies the set of test cases submitted for this run.
+    # Distinct from run_id so the same dataset can be replayed across runs.
+    dataset_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), nullable=True, index=True
+    )
     suite_name: Mapped[str] = mapped_column(String(255))
     suite_data: Mapped[dict] = mapped_column(JSONType(), nullable=True)
     model: Mapped[str] = mapped_column(String(128))
     provider: Mapped[str] = mapped_column(String(64))
     scoring_rubric: Mapped[str] = mapped_column(String(64), default="exact_match")
+    # Guardrail policy and custom-provider connection details — stored so
+    # an audit / replay can reconstruct exactly how the run was configured.
+    # API keys are NEVER persisted; provider_config is stripped of credentials
+    # before storage (only base_url, header keys, and extra_params remain).
+    guardrail_config: Mapped[dict | None] = mapped_column(JSONType(), nullable=True)
+    provider_config: Mapped[dict | None] = mapped_column(JSONType(), nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="pending")
     score: Mapped[float | None] = mapped_column(Float, nullable=True)
     threshold: Mapped[float] = mapped_column(Float, default=0.8)
@@ -86,7 +101,12 @@ class EvalRun(Base):
     total_prompts: Mapped[int] = mapped_column(Integer, default=0)
     passed_count: Mapped[int] = mapped_column(Integer, default=0)
     failed_count: Mapped[int] = mapped_column(Integer, default=0)
+    completed_count: Mapped[int] = mapped_column(Integer, default=0)
     regression_flagged: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Populated when a background run hits an unrecoverable error
+    # (e.g. all provider attempts failed, custom-provider URL is wrong,
+    # the BYOK key was rejected). Sanitized via redact_key before writing.
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -98,6 +118,14 @@ class PromptResult(Base):
         GUID(), primary_key=True, default=uuid.uuid4
     )
     run_id: Mapped[uuid.UUID] = mapped_column(GUID(), index=True)
+    # 1-based ordinal within this run — so the UI can show "Case #3 of 50"
+    # in the order the cases were submitted, instead of by created_at
+    # timestamp which is identical for fast runs.
+    sequence_num: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Stable link back to the source TestCase.case_id supplied (or generated)
+    # at submission time. Lets the UI correlate results across re-runs of
+    # the same dataset.
+    case_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
     prompt: Mapped[str] = mapped_column(Text)
     expected_behavior: Mapped[str | None] = mapped_column(Text, nullable=True)
     response: Mapped[str | None] = mapped_column(Text, nullable=True)
