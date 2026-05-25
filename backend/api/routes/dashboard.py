@@ -76,9 +76,12 @@ async def get_dashboard(
     guardrail_hit_rate = round(blocked_logs / total_logs, 4) if total_logs > 0 else 0.0
 
     # Avg latency per provider — scoped to window AND status=success.
+    # Exclude `mock`: its latency is synthetic (5–25 ms hash-seeded sleep),
+    # and now that mock is the demo default it would otherwise dominate
+    # the chart for any reviewer who clicks through.
     latency_stmt = _scoped(
         select(LLMLog.provider, func.avg(LLMLog.latency_ms).label("avg_latency"))
-        .where(LLMLog.status == "success")
+        .where(LLMLog.status == "success", LLMLog.provider != "mock")
         .group_by(LLMLog.provider),
         LLMLog.created_at,
     )
@@ -106,6 +109,9 @@ async def get_dashboard(
     ]
 
     # Provider comparison over completed runs, scoped to the window.
+    # Exclude `mock` — its scores reflect whatever the canned response
+    # happens to match against, not real-model quality, so leaving it in
+    # would mislead anyone reading the comparison chart.
     prov_stmt = _scoped(
         select(
             EvalRun.provider,
@@ -113,7 +119,11 @@ async def get_dashboard(
             func.count(EvalRun.run_id).label("runs"),
             func.sum(case((EvalRun.gate_passed.is_(True), 1), else_=0)).label("passed"),
         )
-        .where(EvalRun.status == "completed", EvalRun.score.isnot(None))
+        .where(
+            EvalRun.status == "completed",
+            EvalRun.score.isnot(None),
+            EvalRun.provider != "mock",
+        )
         .group_by(EvalRun.provider),
         EvalRun.created_at,
     )
