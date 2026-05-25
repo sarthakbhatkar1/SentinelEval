@@ -37,6 +37,40 @@ const CHART_TOOLTIP_STYLE = {
   fontSize: "12px",
 };
 
+<<<<<<< Updated upstream
+=======
+// Recharts styles the tooltip in three layers: `contentStyle` (outer box),
+// `labelStyle` (the bold header — typically the X-axis category), and
+// `itemStyle` (each value line). The outer `color` doesn't cascade to
+// the inner layers, so on a dark theme the value text was rendering in
+// the bar's fill color which looked black against the elevated bg.
+const CHART_TOOLTIP_LABEL_STYLE = {
+  color: "var(--text-primary)",
+  fontWeight: 600,
+};
+const CHART_TOOLTIP_ITEM_STYLE = {
+  color: "var(--text-secondary)",
+};
+
+function buildProviderComparison(runs) {
+  const stats = {};
+  for (const r of runs) {
+    if (r.score == null) continue;
+    if (!stats[r.provider])
+      stats[r.provider] = { total: 0, count: 0, passed: 0 };
+    stats[r.provider].total += r.score;
+    stats[r.provider].count += 1;
+    if (r.gate_passed) stats[r.provider].passed += 1;
+  }
+  return Object.entries(stats).map(([provider, s]) => ({
+    provider,
+    avg_score: parseFloat((s.total / s.count).toFixed(4)),
+    runs: s.count,
+    pass_rate: parseFloat(((s.passed / s.count) * 100).toFixed(1)),
+  }));
+}
+
+>>>>>>> Stashed changes
 function StatCard({ label, value, accentColor }) {
   return (
     <div
@@ -308,7 +342,10 @@ export default function Dashboard() {
                 />
                 <Tooltip
                   contentStyle={CHART_TOOLTIP_STYLE}
+                  labelStyle={CHART_TOOLTIP_LABEL_STYLE}
+                  itemStyle={CHART_TOOLTIP_ITEM_STYLE}
                   cursor={{ fill: "rgba(255,255,255,0.03)" }}
+                  formatter={(v) => [`${v.toFixed?.(0) ?? v} ms`, "Avg Latency"]}
                 />
                 <Bar dataKey="avg_latency_ms" radius={[2, 2, 0, 0]}>
                   {data.avg_latency_by_provider.map((entry) => (
@@ -365,6 +402,8 @@ export default function Dashboard() {
                           : [v, name]
                       }
                       contentStyle={CHART_TOOLTIP_STYLE}
+                      labelStyle={CHART_TOOLTIP_LABEL_STYLE}
+                      itemStyle={CHART_TOOLTIP_ITEM_STYLE}
                       cursor={{ fill: "rgba(255,255,255,0.03)" }}
                     />
                     <Bar dataKey="avg_score" radius={[2, 2, 0, 0]}>
@@ -417,8 +456,13 @@ export default function Dashboard() {
                         color: "var(--text-muted)",
                         marginTop: "4px",
                       }}
+                      title="Percentage of runs whose average score met the gate threshold (default 0.8). Not the same as run success — failed runs are excluded entirely."
                     >
-                      {p.runs} runs · {p.pass_rate}% passed
+                      {p.runs} {p.runs === 1 ? "run" : "runs"} ·{" "}
+                      <span style={{ color: "var(--text-secondary)" }}>
+                        gate:
+                      </span>{" "}
+                      {p.pass_rate}% passed
                     </p>
                   </div>
                 ))}
