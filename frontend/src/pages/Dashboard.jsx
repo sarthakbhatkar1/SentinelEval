@@ -37,8 +37,6 @@ const CHART_TOOLTIP_STYLE = {
   fontSize: "12px",
 };
 
-<<<<<<< Updated upstream
-=======
 // Recharts styles the tooltip in three layers: `contentStyle` (outer box),
 // `labelStyle` (the bold header — typically the X-axis category), and
 // `itemStyle` (each value line). The outer `color` doesn't cascade to
@@ -52,25 +50,6 @@ const CHART_TOOLTIP_ITEM_STYLE = {
   color: "var(--text-secondary)",
 };
 
-function buildProviderComparison(runs) {
-  const stats = {};
-  for (const r of runs) {
-    if (r.score == null) continue;
-    if (!stats[r.provider])
-      stats[r.provider] = { total: 0, count: 0, passed: 0 };
-    stats[r.provider].total += r.score;
-    stats[r.provider].count += 1;
-    if (r.gate_passed) stats[r.provider].passed += 1;
-  }
-  return Object.entries(stats).map(([provider, s]) => ({
-    provider,
-    avg_score: parseFloat((s.total / s.count).toFixed(4)),
-    runs: s.count,
-    pass_rate: parseFloat(((s.passed / s.count) * 100).toFixed(1)),
-  }));
-}
-
->>>>>>> Stashed changes
 function StatCard({ label, value, accentColor }) {
   return (
     <div
