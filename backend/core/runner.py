@@ -156,8 +156,6 @@ async def reset_orphaned_runs() -> None:
                 select(EvalRun.run_id).where(EvalRun.status.in_(["pending", "running"]))
             )
             orphaned = result.scalars().all()
-            if not orphaned:
-                return
             await db.execute(
                 update(EvalRun)
                 .where(EvalRun.status.in_(["pending", "running"]))
@@ -176,6 +174,7 @@ async def reset_orphaned_runs() -> None:
                 )
             )
             await db.commit()
-            logger.warning("Reset %d orphaned run(s) to 'failed' on startup", len(orphaned))
+            if orphaned:
+                logger.warning("Reset %d orphaned run(s) to 'failed' on startup", len(orphaned))
         except Exception:
             logger.exception("Could not reset orphaned runs on startup")
