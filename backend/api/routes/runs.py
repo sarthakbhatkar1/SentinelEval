@@ -2,12 +2,11 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.core.evaluator import load_yaml_suite  # noqa: F401  (re-exported helper)
 from backend.core.router import get_router
 from backend.core.runner import execute_run_in_background
 from backend.core.sse import event_stream, subscribe
@@ -52,14 +51,14 @@ async def create_eval_run_from_yaml(
     model: str = "mock/echo",
     provider: str = "mock",
     # BYOK — same semantics as EvalRunCreate: never persisted
-    api_key: str = "",
+    api_key: str = Form(""),
     temperature: float = 0.7,
     max_tokens: int = 1024,
     system_prompt: str | None = None,
     fallback_model: str | None = None,
     fallback_provider: str | None = None,
-    fallback_api_key: str = "",
-    judge_api_key: str = "",
+    fallback_api_key: str = Form(""),
+    judge_api_key: str = Form(""),
     db: AsyncSession = Depends(get_db),
 ):
     """Accept a YAML eval suite file and execute it immediately."""
@@ -70,6 +69,9 @@ async def create_eval_run_from_yaml(
         suite = yaml.safe_load(raw)
     except yaml.YAMLError as e:
         raise HTTPException(status_code=422, detail=f"Invalid YAML: {e}") from e
+
+    if not isinstance(suite, dict) or not suite.get("cases"):
+        raise HTTPException(status_code=422, detail="Suite needs a non-empty 'cases' list.")
 
     body = _yaml_suite_to_run_create(suite)
     body.model = model

@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from pathlib import Path
 
+import httpx
 import typer
 from rich.console import Console
 from rich.table import Table
@@ -43,6 +45,9 @@ def gate(
     base_url: str = typer.Option("http://localhost:8000", "--url", help="SentinelEval API URL."),
     api_key: str | None = typer.Option(None, "--api-key", envvar="SENTINELEVAL_API_KEY"),
     no_fail: bool = typer.Option(False, "--no-fail", help="Return exit 0 even if gate fails."),
+    provider_key: str | None = typer.Option(
+        None, "--provider-key", envvar="SENTINELEVAL_PROVIDER_KEY", help="LLM provider API key."
+    ),
 ) -> None:
     """Run an eval suite and gate the result against a threshold.
 
@@ -53,7 +58,8 @@ def gate(
         raise typer.Exit(1)
 
     console.print(
-        f"[bold]Running gate[/bold] suite=[cyan]{suite}[/cyan] threshold=[yellow]{threshold:.2f}[/yellow]"
+        f"[bold]Running gate[/bold] suite=[cyan]{suite}[/cyan] "
+        f"threshold=[yellow]{threshold:.2f}[/yellow]"
     )
 
     result = run_gate(
@@ -63,6 +69,7 @@ def gate(
         provider=provider,
         base_url=base_url,
         api_key=api_key,
+        provider_key=provider_key,
         exit_on_fail=False,
     )
 
@@ -86,11 +93,17 @@ def run_suite(
     provider: str = typer.Option("openai", "--provider", "-p"),
     base_url: str = typer.Option("http://localhost:8000", "--url"),
     api_key: str | None = typer.Option(None, "--api-key", envvar="SENTINELEVAL_API_KEY"),
+    provider_key: str | None = typer.Option(
+        None, "--provider-key", envvar="SENTINELEVAL_PROVIDER_KEY", help="LLM provider API key."
+    ),
 ) -> None:
     """Submit a YAML eval suite and print the result summary."""
     client = _make_client(base_url, api_key)
     console.print(f"Submitting suite: [cyan]{suite}[/cyan]")
-    resp = client.run_yaml_suite(str(suite), model=model, provider=provider)
+    submitted = client.run_yaml_suite(
+        str(suite), model=model, provider=provider, provider_key=provider_key
+    )
+    resp = client.wait_for_run(submitted["data"]["run_id"])
     _print_run_summary(resp.get("data", {}))
 
 
@@ -122,6 +135,9 @@ def redteam(
     ),
     base_url: str = typer.Option("http://localhost:8000", "--url"),
     api_key: str | None = typer.Option(None, "--api-key", envvar="SENTINELEVAL_API_KEY"),
+    provider_key: str | None = typer.Option(
+        None, "--provider-key", envvar="SENTINELEVAL_PROVIDER_KEY", help="LLM provider API key."
+    ),
 ) -> None:
     """Launch a red-team job and print vulnerability summary."""
     client = _make_client(base_url, api_key)
@@ -129,8 +145,10 @@ def redteam(
     console.print(
         f"Launching red-team job: model=[cyan]{model}[/cyan] provider=[cyan]{provider}[/cyan]"
     )
-    resp = client.run_redteam(model=model, provider=provider, attack_categories=cat_list)
-    data = resp.get("data", {})
+    submitted = client.run_redteam(
+        model=model, provider=provider, attack_categories=cat_list, provider_key=provider_key
+    )
+    data = client.wait_for_redteam_job(submitted["data"]["job_id"])["data"]
     console.print(f"\nJob ID: [bold]{data.get('job_id')}[/bold]")
     console.print(f"Status: {data.get('status')}")
     console.print(f"Vulnerabilities found: [red]{data.get('vulnerability_count', 0)}[/red]")
@@ -166,7 +184,8 @@ def _print_run_summary(data: dict) -> None:
     console.print(f"[bold]Status:[/bold] {data.get('status')}")
     if data.get("score") is not None:
         console.print(
-            f"[bold]Score:[/bold]  [{color}]{data['score']:.4f}[/{color}] / threshold={data.get('threshold', 0.8):.2f}"
+            f"[bold]Score:[/bold]  [{color}]{data['score']:.4f}[/{color}] "
+            f"/ threshold={data.get('threshold', 0.8):.2f}"
         )
         console.print(
             f"[bold]Passed:[/bold] {data.get('passed_count')}  Failed: {data.get('failed_count')}"
@@ -178,7 +197,14 @@ def _print_run_summary(data: dict) -> None:
 
 
 def main() -> None:
-    app()
+    try:
+        app()
+    except httpx.HTTPStatusError as e:
+        console.print(f"[red]API error {e.response.status_code}:[/red] {e.response.text}")
+        sys.exit(2)
+    except (httpx.HTTPError, RuntimeError, TimeoutError) as e:
+        console.print(f"[red]Error:[/red] {e}")
+        sys.exit(2)
 
 
 if __name__ == "__main__":
