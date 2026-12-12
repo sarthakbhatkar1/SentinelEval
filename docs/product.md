@@ -24,7 +24,7 @@ Shipping an LLM to production without systematic evaluation is risky. Models can
 
 Run structured evaluation suites against any configured model. Each run executes a set of prompt → expected-behavior pairs, scores each response, and produces a pass/fail gate decision.
 
-- **Supported scoring rubrics**: `exact_match`, `keyword_presence`, `contains_match`, `semantic`, `llm_judge`, `refusal_classifier`
+- **Supported scoring rubrics**: `exact_match`, `keyword_presence`, `contains_match`, `semantic_similarity`, `regex_match`, `llm_judge`, `refusal_classifier`
 - **Configurable threshold**: any score below the threshold marks the run as gate-failed
 - **Regression detection**: flags runs where the score drops significantly relative to prior results for the same suite
 - **Per-prompt breakdown**: score, latency, actual response, expected behavior, and any guardrail hits for every prompt in the run
