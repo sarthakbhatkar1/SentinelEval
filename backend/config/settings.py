@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-import os
-from pathlib import Path
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 import yaml
 from pydantic_settings import BaseSettings
-
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 PROJECT_ROOT = BASE_DIR.parent

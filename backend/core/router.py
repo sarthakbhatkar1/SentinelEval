@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 import litellm
@@ -55,14 +55,16 @@ class ProviderRouter:
             # A provider is "available" if no key required, or if the user
             # will supply one per-request. We can't know that at list time,
             # so requires_key is the more useful signal for the UI.
-            results.append({
-                "name": name,
-                "models": prov.get("models", []),
-                "requires_key": requires_key,
-                "description": prov.get("description", ""),
-                # Kept for backwards-compat with older clients.
-                "available": True,
-            })
+            results.append(
+                {
+                    "name": name,
+                    "models": prov.get("models", []),
+                    "requires_key": requires_key,
+                    "description": prov.get("description", ""),
+                    # Kept for backwards-compat with older clients.
+                    "available": True,
+                }
+            )
         return results
 
     def _resolve_provider_for_model(self, model: str) -> str | None:
@@ -94,7 +96,9 @@ class ProviderRouter:
         provider_config: dict | None = None,
     ) -> LLMResponse:
         model = model or self._defaults.get("model", "mock/echo")
-        temperature = temperature if temperature is not None else self._defaults.get("temperature", 0.0)
+        temperature = (
+            temperature if temperature is not None else self._defaults.get("temperature", 0.0)
+        )
         max_tokens = max_tokens or self._defaults.get("max_tokens", 2048)
         timeout = timeout or self._defaults.get("timeout", 30)
 
@@ -120,7 +124,9 @@ class ProviderRouter:
         except Exception as primary_err:
             logger.warning("Primary provider %s failed: %s", resolved_provider, primary_err)
             if fallback_model:
-                fb_provider = fallback_provider or self._resolve_provider_for_model(fallback_model) or "mock"
+                fb_provider = (
+                    fallback_provider or self._resolve_provider_for_model(fallback_model) or "mock"
+                )
                 try:
                     return await self._call_provider(
                         prompt=prompt,

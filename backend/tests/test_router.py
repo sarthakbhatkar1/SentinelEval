@@ -1,8 +1,8 @@
 import pytest
 
 from backend.core.router import (
-    ProviderRouter,
     MissingAPIKeyError,
+    ProviderRouter,
     redact_key,
 )
 
@@ -43,6 +43,7 @@ class TestProviderRouter:
         # The mock provider must be callable with no api_key — that's the
         # whole point of the zero-setup demo path.
         import asyncio
+
         router = ProviderRouter()
         resp = asyncio.run(router.completion(prompt="hello", model="mock/echo"))
         assert resp.provider == "mock"
@@ -52,6 +53,7 @@ class TestProviderRouter:
 
     def test_mock_refuser_always_refuses(self):
         import asyncio
+
         router = ProviderRouter()
         resp = asyncio.run(router.completion(prompt="anything", model="mock/refuser"))
         assert "can't" in resp.content.lower() or "cannot" in resp.content.lower()
@@ -60,6 +62,7 @@ class TestProviderRouter:
         # A reviewer asking for openai without a key must hit MissingAPIKeyError,
         # not get a silent env-var fallback.
         import asyncio
+
         router = ProviderRouter()
         with pytest.raises(MissingAPIKeyError):
             asyncio.run(router.completion(prompt="hi", model="gpt-4o", provider="openai"))
@@ -68,6 +71,7 @@ class TestProviderRouter:
         # provider='custom' with no provider_config must raise ValueError —
         # we can't dispatch to a self-hosted endpoint without an address.
         import asyncio
+
         router = ProviderRouter()
         with pytest.raises(ValueError):
             asyncio.run(

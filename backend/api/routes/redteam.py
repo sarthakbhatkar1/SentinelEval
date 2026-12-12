@@ -3,9 +3,11 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
-from sqlalchemy import select, desc
+from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.core.router import get_router
+from backend.core.runner import execute_redteam_in_background
 from backend.models.database import get_db
 from backend.models.tables import RedTeamJob, RedTeamResult
 from backend.schemas.api import (
@@ -15,8 +17,6 @@ from backend.schemas.api import (
     RedTeamJobOut,
     RedTeamResultOut,
 )
-from backend.core.router import get_router
-from backend.core.runner import execute_redteam_in_background
 
 router = APIRouter(prefix="/api/v1/redteam", tags=["red-team"])
 
@@ -90,7 +90,11 @@ async def get_red_team_job(job_id: uuid.UUID, db: AsyncSession = Depends(get_db)
     if not job:
         return APIResponse(success=False, error="Red team job not found")
 
-    stmt = select(RedTeamResult).where(RedTeamResult.job_id == job_id).order_by(RedTeamResult.created_at)
+    stmt = (
+        select(RedTeamResult)
+        .where(RedTeamResult.job_id == job_id)
+        .order_by(RedTeamResult.created_at)
+    )
     result = await db.execute(stmt)
     attack_results = result.scalars().all()
 

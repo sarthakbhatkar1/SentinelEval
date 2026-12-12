@@ -1,16 +1,16 @@
 from __future__ import annotations
 
 import logging
-
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from backend.api.middleware.logging import RequestLoggingMiddleware
+from backend.api.routes import dashboard, guardrails, health, logs, providers, redteam, runs
 from backend.config.settings import get_settings
 from backend.core.runner import reset_orphaned_runs
 from backend.models.database import init_db
-from backend.api.middleware.logging import RequestLoggingMiddleware
-from backend.api.routes import runs, redteam, guardrails, providers, logs, health, dashboard
 
 logging.basicConfig(
     level=logging.INFO,

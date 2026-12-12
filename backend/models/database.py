@@ -59,7 +59,7 @@ _ADDITIVE_COLUMNS: list[tuple[str, str, str]] = [
 
 
 def _ensure_added_columns(conn) -> None:
-    from sqlalchemy import text, inspect
+    from sqlalchemy import inspect, text
 
     dialect = conn.dialect.name
     inspector = inspect(conn)
@@ -73,7 +73,7 @@ def _ensure_added_columns(conn) -> None:
         sql_type = type_sql
         if dialect != "postgresql":
             sql_type = sql_type.replace("JSONB", "TEXT").replace("UUID", "CHAR(36)")
-        conn.execute(text(f'ALTER TABLE {table} ADD COLUMN {column} {sql_type}'))
+        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {sql_type}"))
 
     # Backfill sequence_num on any rows where it's still NULL — happens
     # the first time someone upgrades a deployment that has historical
@@ -82,7 +82,7 @@ def _ensure_added_columns(conn) -> None:
 
 
 def _backfill_sequence_nums(conn, dialect: str) -> None:
-    from sqlalchemy import text, inspect
+    from sqlalchemy import inspect, text
 
     inspector = inspect(conn)
     if not inspector.has_table("eval_runs"):
@@ -94,7 +94,8 @@ def _backfill_sequence_nums(conn, dialect: str) -> None:
         # Use a window function on Postgres; fall back to a correlated
         # subquery on SQLite. Both are idempotent — they only update NULLs.
         if dialect == "postgresql":
-            conn.execute(text("""
+            conn.execute(
+                text("""
                 WITH ordered AS (
                     SELECT run_id, ROW_NUMBER() OVER (ORDER BY created_at, run_id) AS rn
                     FROM eval_runs
@@ -106,17 +107,21 @@ def _backfill_sequence_nums(conn, dialect: str) -> None:
                 ) + ordered.rn
                 FROM ordered
                 WHERE er.run_id = ordered.run_id
-            """))
+            """)
+            )
         else:
             # SQLite path: assign rowids in created_at order.
-            rows = conn.execute(text("""
+            rows = conn.execute(
+                text("""
                 SELECT run_id FROM eval_runs
                 WHERE sequence_num IS NULL
                 ORDER BY created_at, run_id
-            """)).fetchall()
-            existing_max = conn.execute(
-                text("SELECT COALESCE(MAX(sequence_num), 0) FROM eval_runs")
-            ).scalar() or 0
+            """)
+            ).fetchall()
+            existing_max = (
+                conn.execute(text("SELECT COALESCE(MAX(sequence_num), 0) FROM eval_runs")).scalar()
+                or 0
+            )
             for i, (rid,) in enumerate(rows, start=1):
                 conn.execute(
                     text("UPDATE eval_runs SET sequence_num = :n WHERE run_id = :rid"),
@@ -131,7 +136,8 @@ def _backfill_sequence_nums(conn, dialect: str) -> None:
         return
 
     if dialect == "postgresql":
-        conn.execute(text("""
+        conn.execute(
+            text("""
             WITH ordered AS (
                 SELECT result_id,
                        ROW_NUMBER() OVER (
@@ -145,11 +151,14 @@ def _backfill_sequence_nums(conn, dialect: str) -> None:
             SET sequence_num = ordered.rn
             FROM ordered
             WHERE pr.result_id = ordered.result_id
-        """))
+        """)
+        )
     else:
-        run_ids = conn.execute(text("""
+        run_ids = conn.execute(
+            text("""
             SELECT DISTINCT run_id FROM prompt_results WHERE sequence_num IS NULL
-        """)).fetchall()
+        """)
+        ).fetchall()
         for (rid,) in run_ids:
             rows = conn.execute(
                 text("""

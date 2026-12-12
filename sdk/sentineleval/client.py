@@ -2,6 +2,7 @@
 
 Supports both synchronous (default) and async usage.
 """
+
 from __future__ import annotations
 
 import logging

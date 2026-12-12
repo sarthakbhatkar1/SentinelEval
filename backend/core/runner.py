@@ -16,11 +16,12 @@ Why this exists:
   errors always land on the row in a structured way, instead of bubbling
   to the user as a 500.
 """
+
 from __future__ import annotations
 
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -114,7 +115,7 @@ async def _mark_run_failed(
             .values(
                 status="failed",
                 error_message=error_message[:5000],  # cap so we don't blow up the row
-                completed_at=datetime.now(timezone.utc),
+                completed_at=datetime.now(UTC),
             )
         )
         await db.commit()
@@ -125,9 +126,7 @@ async def _mark_run_failed(
         publish_done(run_id)
 
 
-async def _mark_redteam_failed(
-    db: AsyncSession, job_id: uuid.UUID, error_message: str
-) -> None:
+async def _mark_redteam_failed(db: AsyncSession, job_id: uuid.UUID, error_message: str) -> None:
     try:
         await db.rollback()
         await db.execute(
@@ -135,7 +134,7 @@ async def _mark_redteam_failed(
             .where(RedTeamJob.job_id == job_id)
             .values(
                 status="failed",
-                completed_at=datetime.now(timezone.utc),
+                completed_at=datetime.now(UTC),
             )
         )
         await db.commit()
@@ -165,7 +164,7 @@ async def reset_orphaned_runs() -> None:
                 .values(
                     status="failed",
                     error_message="Run interrupted by server restart.",
-                    completed_at=datetime.now(timezone.utc),
+                    completed_at=datetime.now(UTC),
                 )
             )
             await db.execute(
@@ -173,7 +172,7 @@ async def reset_orphaned_runs() -> None:
                 .where(RedTeamJob.status.in_(["pending", "running"]))
                 .values(
                     status="failed",
-                    completed_at=datetime.now(timezone.utc),
+                    completed_at=datetime.now(UTC),
                 )
             )
             await db.commit()

@@ -3,12 +3,12 @@
 Run via:
     sentineleval gate --suite path/to/suite.yaml --threshold 0.95 --provider openai
 """
+
 from __future__ import annotations
 
 import logging
 import sys
 from pathlib import Path
-from typing import Any
 
 from sentineleval.client import SentinelEvalClient
 

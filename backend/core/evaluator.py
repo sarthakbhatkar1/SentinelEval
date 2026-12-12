@@ -3,17 +3,17 @@ from __future__ import annotations
 import logging
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import yaml
-from sqlalchemy import select, desc
+from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.guardrails import get_guardrails
-from backend.core.router import ProviderRouter, get_router, redact_key
 from backend.core.logger import log_llm_call
+from backend.core.router import ProviderRouter, get_router, redact_key
 from backend.core.sse import publish, publish_done
 from backend.models.tables import EvalRun, PromptResult
 from backend.schemas.api import TestCase
@@ -125,7 +125,7 @@ SCORERS = {
 
 def load_yaml_suite(path: str | Path) -> dict[str, Any]:
     """Load an eval suite from a YAML file and return it as a dict."""
-    with open(path, "r", encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         return yaml.safe_load(f)
 
 
@@ -170,7 +170,12 @@ async def run_evaluation(
         pre_checks = guardrails.run_pre_checks(tc.prompt, guardrail_config)
         blocked = guardrails.is_blocked(pre_checks, guardrail_config)
         guardrail_data = [
-            {"check_name": c.check_name, "passed": c.passed, "reason": c.reason, "severity": c.severity}
+            {
+                "check_name": c.check_name,
+                "passed": c.passed,
+                "reason": c.reason,
+                "severity": c.severity,
+            }
             for c in pre_checks
         ]
 
@@ -194,22 +199,30 @@ async def run_evaluation(
             failed_count += 1
             eval_run.completed_count = len(results)
             await log_llm_call(
-                db, run_id=run_id, prompt_id=pr.result_id,
-                model=model, provider=provider, status="guardrail_blocked",
+                db,
+                run_id=run_id,
+                prompt_id=pr.result_id,
+                model=model,
+                provider=provider,
+                status="guardrail_blocked",
                 guardrail_results=guardrail_data,
             )
             # Commit so the polling endpoint sees this case land. SSE is
             # best-effort; commit is what makes the UI's 1.5s poll reliable.
             await db.commit()
-            publish(run_id, "result", {
-                "case_id": str(tc.case_id),
-                "prompt": tc.prompt[:120],
-                "passed": False,
-                "score": 0.0,
-                "reason": "guardrail_blocked",
-                "progress": len(results),
-                "total": len(test_cases),
-            })
+            publish(
+                run_id,
+                "result",
+                {
+                    "case_id": str(tc.case_id),
+                    "prompt": tc.prompt[:120],
+                    "passed": False,
+                    "score": 0.0,
+                    "reason": "guardrail_blocked",
+                    "progress": len(results),
+                    "total": len(test_cases),
+                },
+            )
             continue
 
         try:
@@ -228,10 +241,17 @@ async def run_evaluation(
             )
 
             post_checks = guardrails.run_post_checks(llm_resp.content, guardrail_config)
-            guardrail_data.extend([
-                {"check_name": c.check_name, "passed": c.passed, "reason": c.reason, "severity": c.severity}
-                for c in post_checks
-            ])
+            guardrail_data.extend(
+                [
+                    {
+                        "check_name": c.check_name,
+                        "passed": c.passed,
+                        "reason": c.reason,
+                        "severity": c.severity,
+                    }
+                    for c in post_checks
+                ]
+            )
 
             # Per-case scorer takes priority over suite-level rubric
             rubric = getattr(tc, "scorer", None) or scoring_rubric
@@ -273,23 +293,34 @@ async def run_evaluation(
             eval_run.completed_count = len(results)
 
             await log_llm_call(
-                db, run_id=run_id, prompt_id=pr.result_id,
-                model=model, provider=provider, status="success",
-                input_tokens=llm_resp.input_tokens, output_tokens=llm_resp.output_tokens,
-                latency_ms=llm_resp.latency_ms, cost_usd=llm_resp.cost_usd,
-                eval_score=score, guardrail_results=guardrail_data,
+                db,
+                run_id=run_id,
+                prompt_id=pr.result_id,
+                model=model,
+                provider=provider,
+                status="success",
+                input_tokens=llm_resp.input_tokens,
+                output_tokens=llm_resp.output_tokens,
+                latency_ms=llm_resp.latency_ms,
+                cost_usd=llm_resp.cost_usd,
+                eval_score=score,
+                guardrail_results=guardrail_data,
             )
             await db.commit()
 
-            publish(run_id, "result", {
-                "case_id": str(tc.case_id),
-                "prompt": tc.prompt[:120],
-                "passed": passed,
-                "score": round(score, 4),
-                "latency_ms": llm_resp.latency_ms,
-                "progress": len(results),
-                "total": len(test_cases),
-            })
+            publish(
+                run_id,
+                "result",
+                {
+                    "case_id": str(tc.case_id),
+                    "prompt": tc.prompt[:120],
+                    "passed": passed,
+                    "score": round(score, 4),
+                    "latency_ms": llm_resp.latency_ms,
+                    "progress": len(results),
+                    "total": len(test_cases),
+                },
+            )
 
         except Exception as e:
             # Sanitize before logging or persisting. redact_key handles None safely.
@@ -314,21 +345,29 @@ async def run_evaluation(
             failed_count += 1
             eval_run.completed_count = len(results)
             await log_llm_call(
-                db, run_id=run_id, prompt_id=pr.result_id,
-                model=model, provider=provider, status="provider_error",
+                db,
+                run_id=run_id,
+                prompt_id=pr.result_id,
+                model=model,
+                provider=provider,
+                status="provider_error",
                 error_message=safe_err,
             )
             await db.commit()
-            publish(run_id, "result", {
-                "case_id": str(tc.case_id),
-                "prompt": tc.prompt[:120],
-                "passed": False,
-                "score": 0.0,
-                "reason": "provider_error",
-                "error": safe_err,
-                "progress": len(results),
-                "total": len(test_cases),
-            })
+            publish(
+                run_id,
+                "result",
+                {
+                    "case_id": str(tc.case_id),
+                    "prompt": tc.prompt[:120],
+                    "passed": False,
+                    "score": 0.0,
+                    "reason": "provider_error",
+                    "error": safe_err,
+                    "progress": len(results),
+                    "total": len(test_cases),
+                },
+            )
 
     # PromptResult rows are already in the session — they were added
     # one-by-one above so the polling endpoint could see each case land
@@ -347,7 +386,7 @@ async def run_evaluation(
     eval_run.failed_count = failed_count
     eval_run.regression_flagged = regression_flagged
     eval_run.status = "completed"
-    eval_run.completed_at = datetime.now(timezone.utc)
+    eval_run.completed_at = datetime.now(UTC)
     await db.commit()
 
     publish_done(run_id)
@@ -373,7 +412,9 @@ async def _check_regression(
     if prev_score is not None and (prev_score - current_score) > 0.10:
         logger.warning(
             "Regression detected for suite '%s': prev=%.4f, current=%.4f",
-            suite_name, prev_score, current_score,
+            suite_name,
+            prev_score,
+            current_score,
         )
         return True
     return False

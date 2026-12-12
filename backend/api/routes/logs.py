@@ -3,7 +3,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select, desc, asc, func
+from sqlalchemy import asc, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models.database import get_db
@@ -44,6 +44,7 @@ async def list_logs(
     most recent call across the whole system." If you want the latter,
     pass `sort=recent`.
     """
+
     def _apply_filters(stmt):
         if model:
             stmt = stmt.where(LLMLog.model == model)

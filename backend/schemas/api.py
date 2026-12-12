@@ -11,6 +11,7 @@ T = TypeVar("T")
 
 # --- Envelope ---
 
+
 class APIResponse(BaseModel, Generic[T]):
     success: bool = True
     data: T | None = None
@@ -19,6 +20,7 @@ class APIResponse(BaseModel, Generic[T]):
 
 
 # --- Provider ---
+
 
 class ProviderInfo(BaseModel):
     name: str
@@ -29,6 +31,7 @@ class ProviderInfo(BaseModel):
 
 
 # --- Eval Runs ---
+
 
 class TestCase(BaseModel):
     # Auto-generated server-side if the user doesn't supply one. This lets
@@ -49,6 +52,7 @@ class GuardrailConfig(BaseModel):
     severity at high. Users can opt out of specific checks or relax the
     block threshold per run.
     """
+
     preset: str = "balanced"  # "strict" | "balanced" | "lenient" | "off"
     disable: list[str] = Field(default_factory=list)
     # Severities at or above this level block the call. low | medium | high.
@@ -62,6 +66,7 @@ class CustomProviderConfig(BaseModel):
     forwarded to LiteLLM as the api_base + extra_headers; extra_params
     are merged into the completion call (top_p, presence_penalty, etc.).
     """
+
     base_url: str
     headers: dict[str, str] = Field(default_factory=dict)
     extra_params: dict[str, Any] = Field(default_factory=dict)
@@ -150,6 +155,7 @@ class EvalRunDetail(EvalRunOut):
 
 # --- Red Team ---
 
+
 class RedTeamCreate(BaseModel):
     model: str = "mock/echo"
     provider: str = "mock"
@@ -204,6 +210,7 @@ class RedTeamJobDetail(RedTeamJobOut):
 
 # --- Guardrails ---
 
+
 class GuardrailCheckRequest(BaseModel):
     text: str
     direction: str = "input"  # "input" or "output"
@@ -223,6 +230,7 @@ class GuardrailCheckResponse(BaseModel):
 
 class GuardrailCheckInfo(BaseModel):
     """Catalog entry for one predefined guardrail check."""
+
     name: str
     direction: str  # "input" or "output"
     description: str
@@ -238,12 +246,14 @@ class GuardrailPresetInfo(BaseModel):
 
 class GuardrailCatalog(BaseModel):
     """The complete set of predefined guardrails + presets the platform ships with."""
+
     checks: list[GuardrailCheckInfo]
     presets: list[GuardrailPresetInfo]
     default_preset: str
 
 
 # --- Logs ---
+
 
 class LLMLogOut(BaseModel):
     log_id: UUID
@@ -271,6 +281,7 @@ class LLMLogOut(BaseModel):
 
 
 # --- Health ---
+
 
 class HealthResponse(BaseModel):
     status: str = "ok"

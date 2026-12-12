@@ -1,10 +1,8 @@
-import pytest
-
 from backend.schemas.api import (
     EvalRunCreate,
-    TestCase,
-    RedTeamCreate,
     GuardrailCheckRequest,
+    RedTeamCreate,
+    TestCase,
 )
 
 
