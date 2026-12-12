@@ -13,7 +13,7 @@ const api = axios.create({
 api.interceptors.response.use(
   (res) => res.data,
   (err) => {
-    const message = err.response?.data?.error || err.message;
+    const message = err.response?.data?.error || err.response?.data?.detail || err.message;
     return Promise.reject(new Error(message));
   },
 );

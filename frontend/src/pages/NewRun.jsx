@@ -274,7 +274,7 @@ export default function NewRun() {
       provider,
       scoring_rubric: rubric,
       threshold: parseFloat(threshold) || 0.8,
-      temperature: parseFloat(temperature) || 0.7,
+      temperature: Number.isFinite(parseFloat(temperature)) ? parseFloat(temperature) : 0.7,
       max_tokens: parseInt(maxTokens, 10) || 1024,
     };
 
