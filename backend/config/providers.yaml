@@ -69,6 +69,3 @@ defaults:
   max_retries: 2
   temperature: 0.0
   max_tokens: 2048
-
-fallback_chain:
-  - mock

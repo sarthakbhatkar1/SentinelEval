@@ -4,13 +4,11 @@ import logging
 import re
 import uuid
 from datetime import UTC, datetime
-from pathlib import Path
-from typing import Any
 
-import yaml
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.config.settings import get_settings
 from backend.core.guardrails import get_guardrails
 from backend.core.logger import log_llm_call
 from backend.core.router import ProviderRouter, get_router, redact_key
@@ -51,7 +49,8 @@ async def score_llm_judge(
     response: str,
     expected: str,
     router: ProviderRouter,
-    judge_model: str = "gpt-4o",
+    judge_model: str,
+    judge_provider: str,
     judge_api_key: str | None = None,
 ) -> float:
     judge_prompt = (
@@ -64,7 +63,7 @@ async def score_llm_judge(
     )
     try:
         result = await router.completion(
-            prompt=judge_prompt, model=judge_model, api_key=judge_api_key
+            prompt=judge_prompt, model=judge_model, provider=judge_provider, api_key=judge_api_key
         )
         score = float(result.content.strip())
         return max(0.0, min(1.0, score))
@@ -121,12 +120,6 @@ SCORERS = {
     "semantic_similarity": score_semantic_similarity,
     "refusal_classifier": score_refusal_classifier,
 }
-
-
-def load_yaml_suite(path: str | Path) -> dict[str, Any]:
-    """Load an eval suite from a YAML file and return it as a dict."""
-    with open(path, encoding="utf-8") as f:
-        return yaml.safe_load(f)
 
 
 async def run_evaluation(
@@ -261,6 +254,8 @@ async def run_evaluation(
                     llm_resp.content,
                     tc.expected_behavior,
                     router,
+                    judge_model=get_settings().judge_model,
+                    judge_provider=get_settings().judge_provider,
                     judge_api_key=judge_api_key,
                 )
             else:

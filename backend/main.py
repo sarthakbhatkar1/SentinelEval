@@ -13,7 +13,7 @@ from backend.core.runner import reset_orphaned_runs
 from backend.models.database import init_db
 
 logging.basicConfig(
-    level=logging.INFO,
+    level=get_settings().log_level.upper(),
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 
