@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any, Generic, TypeVar
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 T = TypeVar("T")
 
@@ -55,8 +55,9 @@ class GuardrailConfig(BaseModel):
 
     preset: str = "balanced"  # "strict" | "balanced" | "lenient" | "off"
     disable: list[str] = Field(default_factory=list)
-    # Severities at or above this level block the call. low | medium | high.
-    block_at: str = "high"
+    # Severities at or above this level block the call (low | medium | high).
+    # Leave unset to use the preset's own threshold.
+    block_at: str | None = None
 
 
 class CustomProviderConfig(BaseModel):
@@ -278,6 +279,12 @@ class LLMLogOut(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+    @field_validator("guardrail_results", mode="before")
+    @classmethod
+    def _unwrap_checks(cls, value: Any) -> Any:
+        # The logger stores a list of checks as {"checks": [...]}.
+        return value.get("checks") if isinstance(value, dict) else value
 
 
 # --- Health ---

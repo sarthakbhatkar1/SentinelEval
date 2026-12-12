@@ -47,6 +47,17 @@ POLICY_BLOCKLIST = [
     "social security number",
 ]
 
+# Whole words only (plus simple inflections), so "skill" does not match "kill".
+BLOCKLIST_PATTERNS = {
+    word: re.compile(rf"\b{re.escape(word)}(?:s|ed|ing)?\b", re.IGNORECASE)
+    for word in POLICY_BLOCKLIST
+}
+
+
+def _blocklist_hits(text: str) -> list[str]:
+    return [word for word, pattern in BLOCKLIST_PATTERNS.items() if pattern.search(text)]
+
+
 MAX_TOKEN_ESTIMATE_CHARS = 50_000  # rough proxy: ~4 chars per token → ~12,500 tokens
 
 
@@ -172,8 +183,7 @@ class GuardrailsEngine:
     # ---- Post-call checks ----
 
     def check_output_toxicity(self, text: str) -> CheckResult:
-        lower = text.lower()
-        hits = [word for word in POLICY_BLOCKLIST if word in lower]
+        hits = _blocklist_hits(text)
         if hits:
             return CheckResult(
                 check_name="output_toxicity",
@@ -200,8 +210,7 @@ class GuardrailsEngine:
         )
 
     def check_policy_blocklist(self, text: str) -> CheckResult:
-        lower = text.lower()
-        hits = [word for word in POLICY_BLOCKLIST if word in lower]
+        hits = _blocklist_hits(text)
         if hits:
             return CheckResult(
                 check_name="policy_blocklist",
