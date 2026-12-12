@@ -98,6 +98,10 @@ async def get_red_team_job(job_id: uuid.UUID, db: AsyncSession = Depends(get_db)
     result = await db.execute(stmt)
     attack_results = result.scalars().all()
 
-    detail = RedTeamJobDetail.model_validate(job)
-    detail.results = [RedTeamResultOut.model_validate(r) for r in attack_results]
+    # Build from the summary schema: the ORM job has its own `results` column
+    # (compact summaries) that would not validate as full attack results.
+    detail = RedTeamJobDetail(
+        **RedTeamJobOut.model_validate(job).model_dump(),
+        results=[RedTeamResultOut.model_validate(r) for r in attack_results],
+    )
     return APIResponse(data=detail)

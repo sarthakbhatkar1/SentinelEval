@@ -18,7 +18,7 @@ _SORT_MAP = {
     "recent": (desc(LLMLog.created_at),),
     # Group logs by run, newest run first, then by case sequence within
     # the run. Lets a user scan run-by-run instead of mixing providers.
-    "by_run": (desc(EvalRun.sequence_num.nulls_last()), asc(LLMLog.created_at)),
+    "by_run": (desc(EvalRun.sequence_num).nulls_last(), asc(LLMLog.created_at)),
     "provider": (asc(LLMLog.provider), desc(LLMLog.created_at)),
     "status": (asc(LLMLog.status), desc(LLMLog.created_at)),
     "latency": (desc(LLMLog.latency_ms),),
