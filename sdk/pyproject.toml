@@ -3,7 +3,7 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "sentineleval"
+name = "sentineleval-sdk"
 version = "0.1.0"
 description = "SentinelEval SDK and CLI for LLM evaluation and red-teaming"
 readme = "README.md"
