@@ -29,7 +29,7 @@ async def get_dashboard(
 ):
     """Aggregated dashboard metrics.
 
-    Default window is "all" so a fresh deployment or a portfolio review
+    Default window is "all" so a fresh deployment
     shows the platform's full activity instead of a screen full of zeros.
     Narrower windows (24h / 7d / 30d) are picker-driven from the UI.
     """
@@ -78,7 +78,7 @@ async def get_dashboard(
     # Avg latency per provider — scoped to window AND status=success.
     # Exclude `mock`: its latency is synthetic (5–25 ms hash-seeded sleep),
     # and now that mock is the demo default it would otherwise dominate
-    # the chart for any reviewer who clicks through.
+    # the chart for anyone trying the demo.
     latency_stmt = _scoped(
         select(LLMLog.provider, func.avg(LLMLog.latency_ms).label("avg_latency"))
         .where(LLMLog.status == "success", LLMLog.provider != "mock")

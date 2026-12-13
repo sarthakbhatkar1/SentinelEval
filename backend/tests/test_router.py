@@ -53,7 +53,7 @@ class TestProviderRouter:
         assert "can't" in resp.content.lower() or "cannot" in resp.content.lower()
 
     def test_paid_provider_without_key_raises(self):
-        # A reviewer asking for openai without a key must hit MissingAPIKeyError,
+        # A caller asking for openai without a key must hit MissingAPIKeyError,
         # not get a silent env-var fallback.
         import asyncio
 
