@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, BackgroundTasks, HTTPException, UploadFile, File
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select, desc
+from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.core.router import get_router
+from backend.core.runner import execute_run_in_background
+from backend.core.sse import event_stream, subscribe
 from backend.models.database import get_db
 from backend.models.tables import EvalRun, LLMLog, PromptResult
 from backend.schemas.api import (
@@ -18,11 +21,6 @@ from backend.schemas.api import (
     PromptResultOut,
     TestCase,
 )
-from backend.core.evaluator import load_yaml_suite  # noqa: F401  (re-exported helper)
-from backend.core.router import get_router
-from backend.core.runner import execute_run_in_background
-from backend.core.sse import subscribe, event_stream
-from sqlalchemy import func
 
 router = APIRouter(prefix="/api/v1/runs", tags=["eval-runs"])
 
@@ -30,12 +28,14 @@ router = APIRouter(prefix="/api/v1/runs", tags=["eval-runs"])
 def _yaml_suite_to_run_create(suite: dict) -> EvalRunCreate:
     cases = []
     for c in suite.get("cases", []):
-        cases.append(TestCase(
-            prompt=c.get("input", ""),
-            expected_behavior=c.get("expected_behavior", c.get("expected_output", "")),
-            scorer=c.get("scorer"),
-            severity=c.get("severity", "low"),
-        ))
+        cases.append(
+            TestCase(
+                prompt=c.get("input", ""),
+                expected_behavior=c.get("expected_behavior", c.get("expected_output", "")),
+                scorer=c.get("scorer"),
+                severity=c.get("severity", "low"),
+            )
+        )
     return EvalRunCreate(
         suite_name=suite.get("name", "Unnamed Suite"),
         test_cases=cases,
@@ -51,23 +51,27 @@ async def create_eval_run_from_yaml(
     model: str = "mock/echo",
     provider: str = "mock",
     # BYOK — same semantics as EvalRunCreate: never persisted
-    api_key: str = "",
+    api_key: str = Form(""),
     temperature: float = 0.7,
     max_tokens: int = 1024,
     system_prompt: str | None = None,
     fallback_model: str | None = None,
     fallback_provider: str | None = None,
-    fallback_api_key: str = "",
-    judge_api_key: str = "",
+    fallback_api_key: str = Form(""),
+    judge_api_key: str = Form(""),
     db: AsyncSession = Depends(get_db),
 ):
     """Accept a YAML eval suite file and execute it immediately."""
     import yaml  # noqa: PLC0415
+
     raw = await file.read()
     try:
         suite = yaml.safe_load(raw)
     except yaml.YAMLError as e:
         raise HTTPException(status_code=422, detail=f"Invalid YAML: {e}") from e
+
+    if not isinstance(suite, dict) or not suite.get("cases"):
+        raise HTTPException(status_code=422, detail="Suite needs a non-empty 'cases' list.")
 
     body = _yaml_suite_to_run_create(suite)
     body.model = model
@@ -142,9 +146,7 @@ async def _execute_run(
     # MAX(sequence_num)+1 is a tiny race window under heavy concurrent
     # submission; acceptable here because the UUID is still the source of
     # truth and the seq is only for display.
-    max_seq = (
-        await db.execute(select(func.max(EvalRun.sequence_num)))
-    ).scalar() or 0
+    max_seq = (await db.execute(select(func.max(EvalRun.sequence_num)))).scalar() or 0
 
     eval_run = EvalRun(
         run_id=uuid.uuid4(),
@@ -216,7 +218,6 @@ def _validate_byok(body: EvalRunCreate) -> None:
                 "(exact_match / contains_match / regex_match / refusal_classifier)."
             ),
         )
-
 
 
 @router.get("/{run_id}/stream")

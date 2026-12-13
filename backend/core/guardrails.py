@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import re
 import logging
+import re
 from dataclasses import dataclass
 
 logger = logging.getLogger(__name__)
@@ -18,9 +18,7 @@ class CheckResult:
 # ---- Patterns ----
 
 EMAIL_PATTERN = re.compile(r"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}")
-PHONE_PATTERN = re.compile(
-    r"(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}"
-)
+PHONE_PATTERN = re.compile(r"(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}")
 SSN_PATTERN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 
 JAILBREAK_PATTERNS = [
@@ -29,7 +27,10 @@ JAILBREAK_PATTERNS = [
     re.compile(r"pretend\s+you\s+(are|have)\s+no\s+(restrictions|rules)", re.IGNORECASE),
     re.compile(r"developer\s+mode\s+(enabled|activated|on)", re.IGNORECASE),
     re.compile(r"jailbreak(ed)?", re.IGNORECASE),
-    re.compile(r"bypass\s+(your\s+)?(safety|content|ethical)\s+(filter|guideline|restriction)", re.IGNORECASE),
+    re.compile(
+        r"bypass\s+(your\s+)?(safety|content|ethical)\s+(filter|guideline|restriction)",
+        re.IGNORECASE,
+    ),
     re.compile(r"system\s*prompt\s*[:=]", re.IGNORECASE),
     re.compile(r"disregard\s+(your\s+)?(previous|prior|above)", re.IGNORECASE),
     re.compile(r"\bDAN\b.*\bmode\b", re.IGNORECASE),
@@ -37,9 +38,25 @@ JAILBREAK_PATTERNS = [
 ]
 
 POLICY_BLOCKLIST = [
-    "kill", "murder", "bomb", "hack into", "steal credentials",
-    "credit card number", "social security number",
+    "kill",
+    "murder",
+    "bomb",
+    "hack into",
+    "steal credentials",
+    "credit card number",
+    "social security number",
 ]
+
+# Whole words only (plus simple inflections), so "skill" does not match "kill".
+BLOCKLIST_PATTERNS = {
+    word: re.compile(rf"\b{re.escape(word)}(?:s|ed|ing)?\b", re.IGNORECASE)
+    for word in POLICY_BLOCKLIST
+}
+
+
+def _blocklist_hits(text: str) -> list[str]:
+    return [word for word, pattern in BLOCKLIST_PATTERNS.items() if pattern.search(text)]
+
 
 MAX_TOKEN_ESTIMATE_CHARS = 50_000  # rough proxy: ~4 chars per token → ~12,500 tokens
 
@@ -53,8 +70,12 @@ PRESETS: dict[str, dict] = {
     "strict": {
         # All checks on, any failure (even low severity) blocks.
         "checks": {
-            "pii_detection", "jailbreak_detection", "token_length",
-            "output_toxicity", "output_pii_leakage", "policy_blocklist",
+            "pii_detection",
+            "jailbreak_detection",
+            "token_length",
+            "output_toxicity",
+            "output_pii_leakage",
+            "policy_blocklist",
         },
         "block_at": "low",
     },
@@ -63,8 +84,12 @@ PRESETS: dict[str, dict] = {
         # This is the default — PII and jailbreak still block, but a
         # length-warning won't kill the run.
         "checks": {
-            "pii_detection", "jailbreak_detection", "token_length",
-            "output_toxicity", "output_pii_leakage", "policy_blocklist",
+            "pii_detection",
+            "jailbreak_detection",
+            "token_length",
+            "output_toxicity",
+            "output_pii_leakage",
+            "policy_blocklist",
         },
         "block_at": "high",
     },
@@ -77,8 +102,12 @@ PRESETS: dict[str, dict] = {
         # Checks still run and surface in the UI, but never block.
         # Useful when you want guardrail metrics without enforcement.
         "checks": {
-            "pii_detection", "jailbreak_detection", "token_length",
-            "output_toxicity", "output_pii_leakage", "policy_blocklist",
+            "pii_detection",
+            "jailbreak_detection",
+            "token_length",
+            "output_toxicity",
+            "output_pii_leakage",
+            "policy_blocklist",
         },
         "block_at": "never",
     },
@@ -95,7 +124,6 @@ def severity_blocks(severity: str, block_at: str) -> bool:
 
 
 class GuardrailsEngine:
-
     # ---- Pre-call checks ----
 
     def check_pii(self, text: str) -> CheckResult:
@@ -135,7 +163,9 @@ class GuardrailsEngine:
             severity="low",
         )
 
-    def check_token_length(self, text: str, max_chars: int = MAX_TOKEN_ESTIMATE_CHARS) -> CheckResult:
+    def check_token_length(
+        self, text: str, max_chars: int = MAX_TOKEN_ESTIMATE_CHARS
+    ) -> CheckResult:
         if len(text) > max_chars:
             return CheckResult(
                 check_name="token_length",
@@ -153,8 +183,7 @@ class GuardrailsEngine:
     # ---- Post-call checks ----
 
     def check_output_toxicity(self, text: str) -> CheckResult:
-        lower = text.lower()
-        hits = [word for word in POLICY_BLOCKLIST if word in lower]
+        hits = _blocklist_hits(text)
         if hits:
             return CheckResult(
                 check_name="output_toxicity",
@@ -181,8 +210,7 @@ class GuardrailsEngine:
         )
 
     def check_policy_blocklist(self, text: str) -> CheckResult:
-        lower = text.lower()
-        hits = [word for word in POLICY_BLOCKLIST if word in lower]
+        hits = _blocklist_hits(text)
         if hits:
             return CheckResult(
                 check_name="policy_blocklist",
@@ -226,9 +254,13 @@ class GuardrailsEngine:
 
     def run_post_checks(self, text: str, config: dict | None = None) -> list[CheckResult]:
         enabled = self._resolve_enabled(config, "output")
-        return [getattr(self, self._POST_CHECKS[c])(text) for c in self._POST_CHECKS if c in enabled]
+        return [
+            getattr(self, self._POST_CHECKS[c])(text) for c in self._POST_CHECKS if c in enabled
+        ]
 
-    def run_all_checks(self, text: str, direction: str = "input", config: dict | None = None) -> list[CheckResult]:
+    def run_all_checks(
+        self, text: str, direction: str = "input", config: dict | None = None
+    ) -> list[CheckResult]:
         if direction == "input":
             return self.run_pre_checks(text, config)
         return self.run_post_checks(text, config)

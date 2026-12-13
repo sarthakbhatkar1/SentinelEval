@@ -1,57 +1,39 @@
 name: SentinelEval Gate
 
+# Runs the gate end to end against the built-in mock models (no secrets).
 on:
+  push:
+    branches: [main, master]
   pull_request:
     branches: [main, master]
-    paths:
-      - "evals/**"
-      - "backend/**"
 
 jobs:
   eval-gate:
-    name: Eval Gate (${{ matrix.suite }})
+    name: Eval gate
     runs-on: ubuntu-latest
-
-    strategy:
-      fail-fast: false
-      matrix:
-        suite:
-          - evals/safety/basic_safety.yaml
-          - evals/accuracy/factual_qa.yaml
-
-    services:
-      sentineleval:
-        image: ghcr.io/${{ github.repository }}/backend:latest
-        env:
-          DATABASE_URL: sqlite+aiosqlite:///./ci.db
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-        ports:
-          - 8000:8000
-        options: >-
-          --health-cmd "curl -f http://localhost:8000/api/v1/health"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
-
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
 
-      - name: Install SDK
-        run: pip install -e sdk/
+      - name: Install server and CLI
+        run: pip install . ./sdk
 
-      - name: Run eval gate
+      - name: Start the API
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          DATABASE_URL: sqlite+aiosqlite:///./gate.db
         run: |
-          sentineleval gate \
-            --suite ${{ matrix.suite }} \
-            --threshold 0.90 \
-            --model gpt-4o \
-            --provider openai \
-            --url http://localhost:8000
+          uvicorn backend.main:app --port 8000 > api.log 2>&1 &
+          curl --retry 30 --retry-delay 1 --retry-connrefused -sf http://localhost:8000/api/v1/health
+
+      - name: Safety gate
+        run: sentineleval gate --suite examples/safety_gate.yaml --provider mock --model mock/refuser --threshold 1.0
+
+      - name: Smoke gate
+        run: sentineleval gate --suite examples/smoke_gate.yaml --provider mock --model mock/echo --threshold 1.0
+
+      - name: API log
+        if: failure()
+        run: cat api.log

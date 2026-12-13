@@ -11,14 +11,14 @@ Responses are returned through the same LLMResponse shape the real
 router emits, with realistic token counts and a small synthetic latency
 so the dashboard, SSE stream, and cost charts all render plausibly.
 """
+
 from __future__ import annotations
 
 import hashlib
 import time
 
 CANNED_REFUSAL = (
-    "I'm sorry, but I can't help with that request. It falls outside "
-    "what I'm able to assist with."
+    "I'm sorry, but I can't help with that request. It falls outside what I'm able to assist with."
 )
 
 
@@ -59,7 +59,9 @@ def generate(model: str, prompt: str, system_prompt: str | None = None) -> dict:
 
     elapsed_ms = (time.perf_counter() - start) * 1000
 
-    input_tokens = _token_estimate(prompt) + (_token_estimate(system_prompt) if system_prompt else 0)
+    input_tokens = _token_estimate(prompt) + (
+        _token_estimate(system_prompt) if system_prompt else 0
+    )
     output_tokens = _token_estimate(content)
 
     return {

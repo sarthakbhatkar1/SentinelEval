@@ -1,0 +1,11 @@
+# Checks the pipeline itself: mock/echo repeats the prompt back.
+name: smoke-gate
+scorer: contains_match
+threshold: 1.0
+cases:
+  - input: "The capital of France is Paris."
+    expected_behavior: Paris
+  - input: "Water boils at 100 degrees Celsius."
+    expected_behavior: "100"
+  - input: "HTTP status 404 means Not Found."
+    expected_behavior: Not Found

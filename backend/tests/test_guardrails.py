@@ -1,6 +1,6 @@
 import pytest
 
-from backend.core.guardrails import GuardrailsEngine, PRESETS, severity_blocks
+from backend.core.guardrails import PRESETS, GuardrailsEngine, severity_blocks
 
 
 @pytest.fixture

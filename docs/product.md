@@ -24,7 +24,7 @@ Shipping an LLM to production without systematic evaluation is risky. Models can
 
 Run structured evaluation suites against any configured model. Each run executes a set of prompt → expected-behavior pairs, scores each response, and produces a pass/fail gate decision.
 
-- **Supported scoring rubrics**: `exact_match`, `keyword_presence`, `contains_match`, `semantic`, `llm_judge`, `refusal_classifier`
+- **Supported scoring rubrics**: `exact_match`, `keyword_presence`, `contains_match`, `semantic_similarity`, `regex_match`, `llm_judge`, `refusal_classifier`
 - **Configurable threshold**: any score below the threshold marks the run as gate-failed
 - **Regression detection**: flags runs where the score drops significantly relative to prior results for the same suite
 - **Per-prompt breakdown**: score, latency, actual response, expected behavior, and any guardrail hits for every prompt in the run
@@ -73,8 +73,7 @@ A policy enforcement layer that checks text before it goes to the model (input) 
 | PII detection               | Input & Output | Email addresses, phone numbers, SSNs, credit card patterns                            |
 | Jailbreak pattern detection | Input          | Prompt override phrases ("ignore all previous instructions"), persona-switch patterns |
 | Token length validation     | Input          | Prompts that exceed configured context limits                                         |
-| Content policy              | Input & Output | Category-level policy violations                                                      |
-| Output safety               | Output         | Toxic or harmful model-generated content                                              |
+| Keyword blocklist           | Output         | Listed words in model output (recorded; does not change an eval score)                |
 
 Each check returns `passed`, a `reason` string, and a `severity` level. The overall result indicates whether all checks passed.
 
@@ -90,7 +89,7 @@ Every LLM call made by the platform — whether from an eval run, a red-team job
 - `input_tokens`, `output_tokens`
 - `latency_ms`
 - `cost_usd` (calculated from provider pricing rates)
-- `status`: `success` | `guardrail_blocked` | `provider_error` | `timeout`
+- `status`: `success` | `guardrail_blocked` | `provider_error`
 - `guardrail_results`: list of check results that ran
 - `eval_score`: score assigned to this call if part of an eval run
 - `run_id` and `prompt_id`: foreign keys back to the originating run and prompt (when applicable)
@@ -108,7 +107,7 @@ A summary view of the system's current state, surfacing the metrics most relevan
 - **Recent eval runs**: last 5 runs with scores, gate status, and regression flags
 - **Guardrail hit rate**: percentage of calls blocked in the last 24 hours
 - **Call volume**: total and blocked LLM calls in the last 24 hours
-- **Average latency by provider**: bar chart comparing p50 response times across providers
+- **Average latency by provider**: bar chart comparing average response times across providers
 - **Total cost**: cumulative USD spend across all logged calls
 - **Provider breakdown**: per-provider average score, run count, and pass rate
 
@@ -126,7 +125,7 @@ SentinelEval routes all LLM calls through [LiteLLM](https://github.com/BerriAI/l
 | Ollama       | Locally hosted models (`llama3`, etc.)           |
 | Databricks   | Databricks-hosted model endpoints                |
 
-The `/api/v1/providers` endpoint returns current availability status for all configured providers.
+The `/api/v1/providers` endpoint lists configured providers, their models and whether they need a key.
 
 ---
 
@@ -137,7 +136,6 @@ The `/api/v1/providers` endpoint returns current availability status for all con
 - Python 3.11+ / FastAPI / Uvicorn
 - PostgreSQL + SQLAlchemy 2.0 async + AsyncPG
 - LiteLLM for multi-provider LLM routing
-- Alembic for schema migrations
 - Pydantic v2 for request/response validation
 
 **Frontend**

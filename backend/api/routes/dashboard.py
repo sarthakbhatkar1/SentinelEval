@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select, desc, func, case
+from sqlalchemy import case, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models.database import get_db
@@ -16,9 +16,9 @@ router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard"])
 # Window string → (timedelta or None for "all-time", human label)
 _WINDOWS: dict[str, tuple[timedelta | None, str]] = {
     "24h": (timedelta(hours=24), "last 24 hours"),
-    "7d":  (timedelta(days=7),   "last 7 days"),
-    "30d": (timedelta(days=30),  "last 30 days"),
-    "all": (None,                "all time"),
+    "7d": (timedelta(days=7), "last 7 days"),
+    "30d": (timedelta(days=30), "last 30 days"),
+    "all": (None, "all time"),
 }
 
 
@@ -29,12 +29,12 @@ async def get_dashboard(
 ):
     """Aggregated dashboard metrics.
 
-    Default window is "all" so a fresh deployment or a portfolio review
+    Default window is "all" so a fresh deployment
     shows the platform's full activity instead of a screen full of zeros.
     Narrower windows (24h / 7d / 30d) are picker-driven from the UI.
     """
     delta, window_label = _WINDOWS.get(window, _WINDOWS["all"])
-    since = datetime.now(timezone.utc) - delta if delta else None
+    since = datetime.now(UTC) - delta if delta else None
 
     def _scoped(stmt, time_col):
         if since is not None:
@@ -78,7 +78,7 @@ async def get_dashboard(
     # Avg latency per provider — scoped to window AND status=success.
     # Exclude `mock`: its latency is synthetic (5–25 ms hash-seeded sleep),
     # and now that mock is the demo default it would otherwise dominate
-    # the chart for any reviewer who clicks through.
+    # the chart for anyone trying the demo.
     latency_stmt = _scoped(
         select(LLMLog.provider, func.avg(LLMLog.latency_ms).label("avg_latency"))
         .where(LLMLog.status == "success", LLMLog.provider != "mock")
@@ -99,8 +99,7 @@ async def get_dashboard(
         )
     ).scalar() or 0.0
     cost_by_provider_stmt = _scoped(
-        select(LLMLog.provider, func.sum(LLMLog.cost_usd).label("cost"))
-        .group_by(LLMLog.provider),
+        select(LLMLog.provider, func.sum(LLMLog.cost_usd).label("cost")).group_by(LLMLog.provider),
         LLMLog.created_at,
     )
     cost_by_provider = [
@@ -142,9 +141,9 @@ async def get_dashboard(
     # "right now" stat).
     active_runs = (
         await db.execute(
-            select(func.count()).select_from(EvalRun).where(
-                EvalRun.status.in_(["pending", "running"])
-            )
+            select(func.count())
+            .select_from(EvalRun)
+            .where(EvalRun.status.in_(["pending", "running"]))
         )
     ).scalar() or 0
 

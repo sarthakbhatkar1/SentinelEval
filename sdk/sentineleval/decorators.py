@@ -5,13 +5,14 @@ Usage:
     def my_llm_function(prompt: str) -> str:
         ...
 """
+
 from __future__ import annotations
 
-import asyncio
 import functools
 import logging
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,7 @@ def eval_on_call(
                 _run_gate_sync(suite_path, threshold, model, provider, base_url)
             else:
                 import threading
+
                 t = threading.Thread(
                     target=_run_gate_sync,
                     args=(suite_path, threshold, model, provider, base_url),
@@ -58,6 +60,7 @@ def _run_gate_sync(
     base_url: str,
 ) -> None:
     from sentineleval.ci_gate import run_gate  # noqa: PLC0415
+
     try:
         run_gate(
             suite_path=suite_path,

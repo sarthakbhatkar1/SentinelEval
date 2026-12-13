@@ -1,5 +1,3 @@
-import pytest
-
 from backend.core.redteam import _assess_attack_success
 
 

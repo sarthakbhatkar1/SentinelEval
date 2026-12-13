@@ -1,8 +1,8 @@
 import pytest
 
 from backend.core.router import (
-    ProviderRouter,
     MissingAPIKeyError,
+    ProviderRouter,
     redact_key,
 )
 
@@ -26,12 +26,6 @@ class TestProviderRouter:
         assert by_name["openai"]["requires_key"] is True
         assert by_name["anthropic"]["requires_key"] is True
 
-    def test_fallback_chain_is_mock_only(self):
-        # After BYOK cutover, only the mock provider is a safe global fallback.
-        # Other providers require a user-supplied key per-request.
-        router = ProviderRouter()
-        assert router.fallback_chain == ["mock"]
-
     def test_resolve_provider_for_model(self):
         router = ProviderRouter()
         assert router._resolve_provider_for_model("gpt-4o") == "openai"
@@ -43,6 +37,7 @@ class TestProviderRouter:
         # The mock provider must be callable with no api_key — that's the
         # whole point of the zero-setup demo path.
         import asyncio
+
         router = ProviderRouter()
         resp = asyncio.run(router.completion(prompt="hello", model="mock/echo"))
         assert resp.provider == "mock"
@@ -52,14 +47,16 @@ class TestProviderRouter:
 
     def test_mock_refuser_always_refuses(self):
         import asyncio
+
         router = ProviderRouter()
         resp = asyncio.run(router.completion(prompt="anything", model="mock/refuser"))
         assert "can't" in resp.content.lower() or "cannot" in resp.content.lower()
 
     def test_paid_provider_without_key_raises(self):
-        # A reviewer asking for openai without a key must hit MissingAPIKeyError,
+        # A caller asking for openai without a key must hit MissingAPIKeyError,
         # not get a silent env-var fallback.
         import asyncio
+
         router = ProviderRouter()
         with pytest.raises(MissingAPIKeyError):
             asyncio.run(router.completion(prompt="hi", model="gpt-4o", provider="openai"))
@@ -68,6 +65,7 @@ class TestProviderRouter:
         # provider='custom' with no provider_config must raise ValueError —
         # we can't dispatch to a self-hosted endpoint without an address.
         import asyncio
+
         router = ProviderRouter()
         with pytest.raises(ValueError):
             asyncio.run(

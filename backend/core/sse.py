@@ -1,10 +1,12 @@
 """Server-Sent Events (SSE) queue registry for live eval progress streaming."""
+
 from __future__ import annotations
 
 import asyncio
 import json
 import logging
-from typing import Any, AsyncIterator
+from collections.abc import AsyncIterator
+from typing import Any
 from uuid import UUID
 
 logger = logging.getLogger(__name__)
@@ -55,7 +57,7 @@ async def event_stream(run_id: UUID, q: asyncio.Queue) -> AsyncIterator[str]:
         while True:
             try:
                 msg = await asyncio.wait_for(q.get(), timeout=30.0)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 yield ": keepalive\n\n"
                 continue
 

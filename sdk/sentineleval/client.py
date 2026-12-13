@@ -2,15 +2,14 @@
 
 Supports both synchronous (default) and async usage.
 """
+
 from __future__ import annotations
 
-import logging
+import time
 from typing import Any
 from uuid import UUID
 
 import httpx
-
-logger = logging.getLogger(__name__)
 
 DEFAULT_BASE_URL = "http://localhost:8000"
 
@@ -25,7 +24,7 @@ class SentinelEvalClient:
         timeout: float = 120.0,
     ) -> None:
         self.base_url = base_url.rstrip("/")
-        headers: dict[str, str] = {"Content-Type": "application/json"}
+        headers: dict[str, str] = {}
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
         self._client = httpx.Client(
@@ -57,7 +56,7 @@ class SentinelEvalClient:
         scoring_rubric: str = "exact_match",
         threshold: float = 0.8,
     ) -> dict[str, Any]:
-        """Submit an eval run and block until it completes."""
+        """Submit an eval run. Returns immediately; see wait_for_run()."""
         payload = {
             "suite_name": suite_name,
             "test_cases": test_cases,
@@ -75,6 +74,7 @@ class SentinelEvalClient:
         yaml_path: str,
         model: str = "gpt-4o",
         provider: str = "openai",
+        provider_key: str | None = None,
     ) -> dict[str, Any]:
         """Submit a YAML eval suite file."""
         with open(yaml_path, "rb") as f:
@@ -82,6 +82,7 @@ class SentinelEvalClient:
                 "/api/v1/runs/from-yaml",
                 files={"file": (yaml_path, f, "application/x-yaml")},
                 params={"model": model, "provider": provider},
+                data={"api_key": provider_key} if provider_key else None,
             )
         r.raise_for_status()
         return r.json()
@@ -90,6 +91,12 @@ class SentinelEvalClient:
         r = self._client.get(f"/api/v1/runs/{run_id}")
         r.raise_for_status()
         return r.json()
+
+    def wait_for_run(
+        self, run_id: str | UUID, timeout: float = 600.0, interval: float = 0.5
+    ) -> dict[str, Any]:
+        """Poll until the run is completed or failed and return it."""
+        return self._wait(lambda: self.get_run(run_id), f"run {run_id}", timeout, interval)
 
     def list_runs(self, limit: int = 50, offset: int = 0) -> dict[str, Any]:
         r = self._client.get("/api/v1/runs", params={"limit": limit, "offset": offset})
@@ -114,18 +121,42 @@ class SentinelEvalClient:
         model: str = "gpt-4o",
         provider: str = "openai",
         attack_categories: list[str] | None = None,
+        provider_key: str | None = None,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {"model": model, "provider": provider}
         if attack_categories:
             payload["attack_categories"] = attack_categories
-        r = self._client.post("/api/v1/redteam/jobs", json=payload)
+        if provider_key:
+            payload["api_key"] = provider_key
+        r = self._client.post("/api/v1/redteam", json=payload)
         r.raise_for_status()
         return r.json()
 
     def get_redteam_job(self, job_id: str | UUID) -> dict[str, Any]:
-        r = self._client.get(f"/api/v1/redteam/jobs/{job_id}")
+        r = self._client.get(f"/api/v1/redteam/{job_id}")
         r.raise_for_status()
         return r.json()
+
+    def wait_for_redteam_job(
+        self, job_id: str | UUID, timeout: float = 600.0, interval: float = 0.5
+    ) -> dict[str, Any]:
+        """Poll until the red-team job is completed or failed and return it."""
+        return self._wait(
+            lambda: self.get_redteam_job(job_id), f"red-team job {job_id}", timeout, interval
+        )
+
+    @staticmethod
+    def _wait(fetch, what: str, timeout: float, interval: float) -> dict[str, Any]:
+        deadline = time.monotonic() + timeout
+        while True:
+            response = fetch()
+            if not response.get("success", True):
+                raise RuntimeError(response.get("error") or f"Could not read {what}")
+            if response["data"]["status"] in ("completed", "failed"):
+                return response
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"Timed out after {timeout:.0f}s waiting for {what}")
+            time.sleep(interval)
 
     def close(self) -> None:
         self._client.close()
@@ -146,7 +177,7 @@ class AsyncSentinelEvalClient:
         api_key: str | None = None,
         timeout: float = 120.0,
     ) -> None:
-        headers: dict[str, str] = {"Content-Type": "application/json"}
+        headers: dict[str, str] = {}
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
         self._client = httpx.AsyncClient(

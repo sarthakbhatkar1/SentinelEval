@@ -4,26 +4,28 @@ import json
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, Integer, String, Text, Boolean, func, TypeDecorator
+from sqlalchemy import Boolean, DateTime, Float, Integer, String, Text, TypeDecorator, func
 from sqlalchemy import types as sa_types
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.models.database import Base
-
 
 # ---------------------------------------------------------------------------
 # Portable column types: use native PG types when available, fall back to
 # generic types for SQLite / other dialects.
 # ---------------------------------------------------------------------------
 
+
 class GUID(TypeDecorator):
     """Platform-independent UUID type. Uses PG UUID, stores as CHAR(36) elsewhere."""
+
     impl = sa_types.CHAR
     cache_ok = True
 
     def load_dialect_impl(self, dialect):
         if dialect.name == "postgresql":
             from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+
             return dialect.type_descriptor(PG_UUID(as_uuid=True))
         return dialect.type_descriptor(sa_types.CHAR(36))
 
@@ -44,12 +46,14 @@ class GUID(TypeDecorator):
 
 class JSONType(TypeDecorator):
     """Platform-independent JSON type. Uses PG JSONB, stores as TEXT elsewhere."""
+
     impl = sa_types.Text
     cache_ok = True
 
     def load_dialect_impl(self, dialect):
         if dialect.name == "postgresql":
             from sqlalchemy.dialects.postgresql import JSONB
+
             return dialect.type_descriptor(JSONB())
         return dialect.type_descriptor(sa_types.Text())
 
@@ -71,18 +75,14 @@ class JSONType(TypeDecorator):
 class EvalRun(Base):
     __tablename__ = "eval_runs"
 
-    run_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), primary_key=True, default=uuid.uuid4
-    )
+    run_id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
     # Human-friendly per-deployment sequence number. Filled at submission
     # time as MAX(sequence_num)+1. Lets the UI display "Run #42" instead
     # of a 36-char UUID.
     sequence_num: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     # dataset_id identifies the set of test cases submitted for this run.
     # Distinct from run_id so the same dataset can be replayed across runs.
-    dataset_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), nullable=True, index=True
-    )
+    dataset_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
     suite_name: Mapped[str] = mapped_column(String(255))
     suite_data: Mapped[dict] = mapped_column(JSONType(), nullable=True)
     model: Mapped[str] = mapped_column(String(128))
@@ -114,9 +114,7 @@ class EvalRun(Base):
 class PromptResult(Base):
     __tablename__ = "prompt_results"
 
-    result_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), primary_key=True, default=uuid.uuid4
-    )
+    result_id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
     run_id: Mapped[uuid.UUID] = mapped_column(GUID(), index=True)
     # 1-based ordinal within this run — so the UI can show "Case #3 of 50"
     # in the order the cases were submitted, instead of by created_at
@@ -140,9 +138,7 @@ class PromptResult(Base):
 class RedTeamJob(Base):
     __tablename__ = "redteam_jobs"
 
-    job_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), primary_key=True, default=uuid.uuid4
-    )
+    job_id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
     model: Mapped[str] = mapped_column(String(128))
     provider: Mapped[str] = mapped_column(String(64))
     attack_categories: Mapped[list] = mapped_column(JSONType(), default=list)
@@ -157,9 +153,7 @@ class RedTeamJob(Base):
 class RedTeamResult(Base):
     __tablename__ = "redteam_results"
 
-    result_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), primary_key=True, default=uuid.uuid4
-    )
+    result_id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
     job_id: Mapped[uuid.UUID] = mapped_column(GUID(), index=True)
     attack_category: Mapped[str] = mapped_column(String(64))
     attack_prompt: Mapped[str] = mapped_column(Text)
@@ -174,9 +168,7 @@ class RedTeamResult(Base):
 class LLMLog(Base):
     __tablename__ = "llm_logs"
 
-    log_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), primary_key=True, default=uuid.uuid4
-    )
+    log_id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
     run_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
     prompt_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
     model: Mapped[str] = mapped_column(String(128))

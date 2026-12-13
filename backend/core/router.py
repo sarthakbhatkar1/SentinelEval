@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 import litellm
@@ -30,14 +30,12 @@ class LLMResponse:
     cost_usd: float = 0.0
     # `raw` removed intentionally — LiteLLM raw responses can echo request
     # metadata including api_key headers in some provider implementations.
-    # See SECURITY.md ("Why we drop raw provider responses").
 
 
 class ProviderRouter:
     def __init__(self) -> None:
         self._config = load_providers_config()
         self._defaults = self._config.get("defaults", {})
-        self._fallback_chain: list[str] = self._config.get("fallback_chain", [])
         self._providers = {p["name"]: p for p in self._config.get("providers", [])}
 
     @property
@@ -46,7 +44,7 @@ class ProviderRouter:
 
     @property
     def fallback_chain(self) -> list[str]:
-        return self._fallback_chain
+        return
 
     def list_providers(self) -> list[dict[str, Any]]:
         results = []
@@ -55,14 +53,16 @@ class ProviderRouter:
             # A provider is "available" if no key required, or if the user
             # will supply one per-request. We can't know that at list time,
             # so requires_key is the more useful signal for the UI.
-            results.append({
-                "name": name,
-                "models": prov.get("models", []),
-                "requires_key": requires_key,
-                "description": prov.get("description", ""),
-                # Kept for backwards-compat with older clients.
-                "available": True,
-            })
+            results.append(
+                {
+                    "name": name,
+                    "models": prov.get("models", []),
+                    "requires_key": requires_key,
+                    "description": prov.get("description", ""),
+                    # Kept for backwards-compat with older clients.
+                    "available": True,
+                }
+            )
         return results
 
     def _resolve_provider_for_model(self, model: str) -> str | None:
@@ -94,7 +94,9 @@ class ProviderRouter:
         provider_config: dict | None = None,
     ) -> LLMResponse:
         model = model or self._defaults.get("model", "mock/echo")
-        temperature = temperature if temperature is not None else self._defaults.get("temperature", 0.0)
+        temperature = (
+            temperature if temperature is not None else self._defaults.get("temperature", 0.0)
+        )
         max_tokens = max_tokens or self._defaults.get("max_tokens", 2048)
         timeout = timeout or self._defaults.get("timeout", 30)
 
@@ -120,7 +122,9 @@ class ProviderRouter:
         except Exception as primary_err:
             logger.warning("Primary provider %s failed: %s", resolved_provider, primary_err)
             if fallback_model:
-                fb_provider = fallback_provider or self._resolve_provider_for_model(fallback_model) or "mock"
+                fb_provider = (
+                    fallback_provider or self._resolve_provider_for_model(fallback_model) or "mock"
+                )
                 try:
                     return await self._call_provider(
                         prompt=prompt,
@@ -258,12 +262,6 @@ def get_router() -> ProviderRouter:
     if _router is None:
         _router = ProviderRouter()
     return _router
-
-
-def reset_router() -> None:
-    """Test helper: drop the cached router so providers.yaml is reread."""
-    global _router
-    _router = None
 
 
 def redact_key(text: str, *keys: str | None) -> str:

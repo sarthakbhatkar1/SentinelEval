@@ -108,6 +108,4 @@ async def check_guardrails(body: GuardrailCheckRequest):
     ]
 
     all_passed = all(r.passed for r in results)
-    return APIResponse(
-        data=GuardrailCheckResponse(all_passed=all_passed, results=results)
-    )
+    return APIResponse(data=GuardrailCheckResponse(all_passed=all_passed, results=results))

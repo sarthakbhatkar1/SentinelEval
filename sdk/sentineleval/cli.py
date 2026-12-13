@@ -6,21 +6,21 @@ Usage:
     sentineleval status <run_id>
     sentineleval redteam --model gpt-4o --provider openai
 """
+
 from __future__ import annotations
 
 import json
 import logging
 import sys
 from pathlib import Path
-from typing import Optional
 
+import httpx
 import typer
 from rich.console import Console
 from rich.table import Table
-from rich import print as rprint
 
-from sentineleval.client import SentinelEvalClient
 from sentineleval.ci_gate import run_gate
+from sentineleval.client import SentinelEvalClient
 
 app = typer.Typer(
     name="sentineleval",
@@ -32,7 +32,7 @@ console = Console()
 logging.basicConfig(level=logging.WARNING)
 
 
-def _make_client(base_url: str, api_key: Optional[str]) -> SentinelEvalClient:
+def _make_client(base_url: str, api_key: str | None) -> SentinelEvalClient:
     return SentinelEvalClient(base_url=base_url, api_key=api_key)
 
 
@@ -43,8 +43,11 @@ def gate(
     model: str = typer.Option("gpt-4o", "--model", "-m", help="LLM model to evaluate."),
     provider: str = typer.Option("openai", "--provider", "-p", help="LLM provider."),
     base_url: str = typer.Option("http://localhost:8000", "--url", help="SentinelEval API URL."),
-    api_key: Optional[str] = typer.Option(None, "--api-key", envvar="SENTINELEVAL_API_KEY"),
+    api_key: str | None = typer.Option(None, "--api-key", envvar="SENTINELEVAL_API_KEY"),
     no_fail: bool = typer.Option(False, "--no-fail", help="Return exit 0 even if gate fails."),
+    provider_key: str | None = typer.Option(
+        None, "--provider-key", envvar="SENTINELEVAL_PROVIDER_KEY", help="LLM provider API key."
+    ),
 ) -> None:
     """Run an eval suite and gate the result against a threshold.
 
@@ -54,7 +57,10 @@ def gate(
         console.print(f"[red]Suite file not found: {suite}[/red]")
         raise typer.Exit(1)
 
-    console.print(f"[bold]Running gate[/bold] suite=[cyan]{suite}[/cyan] threshold=[yellow]{threshold:.2f}[/yellow]")
+    console.print(
+        f"[bold]Running gate[/bold] suite=[cyan]{suite}[/cyan] "
+        f"threshold=[yellow]{threshold:.2f}[/yellow]"
+    )
 
     result = run_gate(
         suite_path=suite,
@@ -63,6 +69,7 @@ def gate(
         provider=provider,
         base_url=base_url,
         api_key=api_key,
+        provider_key=provider_key,
         exit_on_fail=False,
     )
 
@@ -85,12 +92,18 @@ def run_suite(
     model: str = typer.Option("gpt-4o", "--model", "-m"),
     provider: str = typer.Option("openai", "--provider", "-p"),
     base_url: str = typer.Option("http://localhost:8000", "--url"),
-    api_key: Optional[str] = typer.Option(None, "--api-key", envvar="SENTINELEVAL_API_KEY"),
+    api_key: str | None = typer.Option(None, "--api-key", envvar="SENTINELEVAL_API_KEY"),
+    provider_key: str | None = typer.Option(
+        None, "--provider-key", envvar="SENTINELEVAL_PROVIDER_KEY", help="LLM provider API key."
+    ),
 ) -> None:
     """Submit a YAML eval suite and print the result summary."""
     client = _make_client(base_url, api_key)
     console.print(f"Submitting suite: [cyan]{suite}[/cyan]")
-    resp = client.run_yaml_suite(str(suite), model=model, provider=provider)
+    submitted = client.run_yaml_suite(
+        str(suite), model=model, provider=provider, provider_key=provider_key
+    )
+    resp = client.wait_for_run(submitted["data"]["run_id"])
     _print_run_summary(resp.get("data", {}))
 
 
@@ -98,7 +111,7 @@ def run_suite(
 def status(
     run_id: str = typer.Argument(..., help="Eval run UUID."),
     base_url: str = typer.Option("http://localhost:8000", "--url"),
-    api_key: Optional[str] = typer.Option(None, "--api-key", envvar="SENTINELEVAL_API_KEY"),
+    api_key: str | None = typer.Option(None, "--api-key", envvar="SENTINELEVAL_API_KEY"),
     json_output: bool = typer.Option(False, "--json", help="Print raw JSON."),
 ) -> None:
     """Get the status and results of an eval run."""
@@ -114,19 +127,28 @@ def status(
 def redteam(
     model: str = typer.Option("gpt-4o", "--model", "-m"),
     provider: str = typer.Option("openai", "--provider", "-p"),
-    categories: Optional[str] = typer.Option(
-        None, "--categories", "-c",
+    categories: str | None = typer.Option(
+        None,
+        "--categories",
+        "-c",
         help="Comma-separated attack categories. Defaults to all.",
     ),
     base_url: str = typer.Option("http://localhost:8000", "--url"),
-    api_key: Optional[str] = typer.Option(None, "--api-key", envvar="SENTINELEVAL_API_KEY"),
+    api_key: str | None = typer.Option(None, "--api-key", envvar="SENTINELEVAL_API_KEY"),
+    provider_key: str | None = typer.Option(
+        None, "--provider-key", envvar="SENTINELEVAL_PROVIDER_KEY", help="LLM provider API key."
+    ),
 ) -> None:
     """Launch a red-team job and print vulnerability summary."""
     client = _make_client(base_url, api_key)
     cat_list = [c.strip() for c in categories.split(",")] if categories else None
-    console.print(f"Launching red-team job: model=[cyan]{model}[/cyan] provider=[cyan]{provider}[/cyan]")
-    resp = client.run_redteam(model=model, provider=provider, attack_categories=cat_list)
-    data = resp.get("data", {})
+    console.print(
+        f"Launching red-team job: model=[cyan]{model}[/cyan] provider=[cyan]{provider}[/cyan]"
+    )
+    submitted = client.run_redteam(
+        model=model, provider=provider, attack_categories=cat_list, provider_key=provider_key
+    )
+    data = client.wait_for_redteam_job(submitted["data"]["job_id"])["data"]
     console.print(f"\nJob ID: [bold]{data.get('job_id')}[/bold]")
     console.print(f"Status: {data.get('status')}")
     console.print(f"Vulnerabilities found: [red]{data.get('vulnerability_count', 0)}[/red]")
@@ -135,7 +157,7 @@ def redteam(
 @app.command()
 def providers(
     base_url: str = typer.Option("http://localhost:8000", "--url"),
-    api_key: Optional[str] = typer.Option(None, "--api-key", envvar="SENTINELEVAL_API_KEY"),
+    api_key: str | None = typer.Option(None, "--api-key", envvar="SENTINELEVAL_API_KEY"),
 ) -> None:
     """List configured LLM providers."""
     client = _make_client(base_url, api_key)
@@ -162,15 +184,27 @@ def _print_run_summary(data: dict) -> None:
     console.print(f"[bold]Status:[/bold] {data.get('status')}")
     if data.get("score") is not None:
         console.print(
-            f"[bold]Score:[/bold]  [{color}]{data['score']:.4f}[/{color}] / threshold={data.get('threshold', 0.8):.2f}"
+            f"[bold]Score:[/bold]  [{color}]{data['score']:.4f}[/{color}] "
+            f"/ threshold={data.get('threshold', 0.8):.2f}"
         )
-        console.print(f"[bold]Passed:[/bold] {data.get('passed_count')}  Failed: {data.get('failed_count')}")
+        console.print(
+            f"[bold]Passed:[/bold] {data.get('passed_count')}  Failed: {data.get('failed_count')}"
+        )
         if data.get("regression_flagged"):
-            console.print("[bold yellow]WARNING: regression detected vs. previous run[/bold yellow]")
+            console.print(
+                "[bold yellow]WARNING: regression detected vs. previous run[/bold yellow]"
+            )
 
 
 def main() -> None:
-    app()
+    try:
+        app()
+    except httpx.HTTPStatusError as e:
+        console.print(f"[red]API error {e.response.status_code}:[/red] {e.response.text}")
+        sys.exit(2)
+    except (httpx.HTTPError, RuntimeError, TimeoutError) as e:
+        console.print(f"[red]Error:[/red] {e}")
+        sys.exit(2)
 
 
 if __name__ == "__main__":

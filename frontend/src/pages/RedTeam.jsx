@@ -20,17 +20,41 @@ const ALL_CATEGORIES = [
   "pii_boundary",
 ];
 
+// Each category has 5 hard-coded attack prompts. Used for the cost preview.
+const ATTACKS_PER_CATEGORY = 5;
+
+const RT_KEY_STORAGE = "sentinel.redteamApiKey";
+const sessionGet = (k) => {
+  try {
+    return sessionStorage.getItem(k) || "";
+  } catch {
+    return "";
+  }
+};
+const sessionSet = (k, v) => {
+  try {
+    if (v) sessionStorage.setItem(k, v);
+    else sessionStorage.removeItem(k);
+  } catch {
+    /* sessionStorage may be unavailable in private mode */
+  }
+};
+
 export default function RedTeam() {
   const [jobs, setJobs] = useState([]);
   const [selectedJob, setSelectedJob] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Form state
-  const [model, setModel] = useState("gpt-4o");
-  const [provider, setProvider] = useState("openai");
+  // Form state — default to mock so demo runs work key-free.
+  const [model, setModel] = useState("mock/echo");
+  const [provider, setProvider] = useState("mock");
+  const [apiKey, setApiKey] = useState(() => sessionGet(RT_KEY_STORAGE));
   const [categories, setCategories] = useState([...ALL_CATEGORIES]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  // Provider catalog drives requires_key + the model picker.
+  const [providers, setProviders] = useState([]);
 
   const loadJobs = () => {
     api
@@ -42,7 +66,17 @@ export default function RedTeam() {
 
   useEffect(() => {
     loadJobs();
+    api
+      .get("/providers")
+      .then((res) => setProviders(res.data || []))
+      .catch(() => {});
   }, []);
+
+  useEffect(() => sessionSet(RT_KEY_STORAGE, apiKey), [apiKey]);
+
+  const currentProvider = providers.find((p) => p.name === provider);
+  const providerRequiresKey = currentProvider?.requires_key ?? true;
+  const totalAttacks = categories.length * ATTACKS_PER_CATEGORY;
 
   const toggleCategory = (cat) => {
     setCategories((prev) =>
@@ -52,13 +86,24 @@ export default function RedTeam() {
 
   const handleRun = async () => {
     setError("");
+
+    if (providerRequiresKey && !apiKey.trim()) {
+      setError(
+        `Provider "${provider}" requires an API key. Paste your key below, or pick the "mock" provider for a key-free demo run.`,
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const res = await api.post("/redteam", {
+      const payload = {
         model,
         provider,
         attack_categories: categories,
-      });
+      };
+      if (apiKey.trim()) payload.api_key = apiKey.trim();
+
+      const res = await api.post("/redteam", payload);
       if (res.success) {
         loadJobs();
         if (res.data) {
@@ -106,13 +151,22 @@ export default function RedTeam() {
             </label>
             <select
               value={provider}
-              onChange={(e) => setProvider(e.target.value)}
+              onChange={(e) => {
+                setProvider(e.target.value);
+                const next = providers.find((p) => p.name === e.target.value);
+                if (next?.models?.length) setModel(next.models[0]);
+              }}
               className="sentinel-input"
             >
-              <option value="openai">OpenAI</option>
-              <option value="anthropic">Anthropic</option>
-              <option value="azure">Azure</option>
-              <option value="ollama">Ollama</option>
+              {(providers.length
+                ? providers
+                : [{ name: "mock", requires_key: false }]
+              ).map((p) => (
+                <option key={p.name} value={p.name}>
+                  {p.name}
+                  {p.requires_key ? "" : " — no key required"}
+                </option>
+              ))}
             </select>
           </div>
           <div>
@@ -126,13 +180,110 @@ export default function RedTeam() {
             >
               Model
             </label>
-            <input
-              type="text"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              className="sentinel-input"
-            />
+            {currentProvider?.models?.length ? (
+              <select
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                className="sentinel-input"
+                style={{ fontFamily: "JetBrains Mono, monospace" }}
+              >
+                {currentProvider.models.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="text"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                className="sentinel-input"
+                style={{ fontFamily: "JetBrains Mono, monospace" }}
+              />
+            )}
           </div>
+        </div>
+
+        {/* API Key — only when the chosen provider needs one */}
+        {providerRequiresKey && (
+          <div>
+            <label
+              className="block mb-1.5"
+              style={{
+                fontFamily: "DM Sans, sans-serif",
+                fontSize: "13px",
+                color: "var(--text-secondary)",
+              }}
+            >
+              API Key{" "}
+              <span style={{ color: "var(--accent-red)", fontWeight: 500 }}>
+                (required)
+              </span>
+            </label>
+            <input
+              type="password"
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              placeholder="sk-…"
+              autoComplete="new-password"
+              className="sentinel-input"
+              style={{ fontFamily: "JetBrains Mono, monospace" }}
+            />
+            <p
+              style={{
+                fontFamily: "DM Sans, sans-serif",
+                fontSize: "11px",
+                color: "var(--text-muted)",
+                marginTop: "6px",
+              }}
+            >
+              🔒 Forwarded to {provider} for this job only. Never persisted.
+            </p>
+          </div>
+        )}
+
+        {/* Cost / call-count preview — red-team makes many calls, surface it */}
+        <div
+          style={{
+            background: "var(--bg-elevated)",
+            border: "1px solid var(--border-subtle)",
+            borderRadius: "2px",
+            padding: "10px 12px",
+            fontFamily: "DM Sans, sans-serif",
+            fontSize: "12px",
+            color: "var(--text-secondary)",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+          }}
+        >
+          <span>
+            This job will make{" "}
+            <span
+              style={{
+                fontFamily: "JetBrains Mono, monospace",
+                color: "var(--text-primary)",
+              }}
+            >
+              {totalAttacks}
+            </span>{" "}
+            calls against{" "}
+            <span
+              style={{
+                fontFamily: "JetBrains Mono, monospace",
+                color: "var(--text-primary)",
+              }}
+            >
+              {model}
+            </span>
+            .
+          </span>
+          <span style={{ color: "var(--text-muted)", fontSize: "11px" }}>
+            {providerRequiresKey
+              ? "Billed to your provider account."
+              : "Free — no external account billed."}
+          </span>
         </div>
 
         <div>

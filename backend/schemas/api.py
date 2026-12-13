@@ -4,12 +4,13 @@ from datetime import datetime
 from typing import Any, Generic, TypeVar
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 T = TypeVar("T")
 
 
 # --- Envelope ---
+
 
 class APIResponse(BaseModel, Generic[T]):
     success: bool = True
@@ -20,6 +21,7 @@ class APIResponse(BaseModel, Generic[T]):
 
 # --- Provider ---
 
+
 class ProviderInfo(BaseModel):
     name: str
     models: list[str]
@@ -29,6 +31,7 @@ class ProviderInfo(BaseModel):
 
 
 # --- Eval Runs ---
+
 
 class TestCase(BaseModel):
     # Auto-generated server-side if the user doesn't supply one. This lets
@@ -49,10 +52,12 @@ class GuardrailConfig(BaseModel):
     severity at high. Users can opt out of specific checks or relax the
     block threshold per run.
     """
+
     preset: str = "balanced"  # "strict" | "balanced" | "lenient" | "off"
     disable: list[str] = Field(default_factory=list)
-    # Severities at or above this level block the call. low | medium | high.
-    block_at: str = "high"
+    # Severities at or above this level block the call (low | medium | high).
+    # Leave unset to use the preset's own threshold.
+    block_at: str | None = None
 
 
 class CustomProviderConfig(BaseModel):
@@ -62,6 +67,7 @@ class CustomProviderConfig(BaseModel):
     forwarded to LiteLLM as the api_base + extra_headers; extra_params
     are merged into the completion call (top_p, presence_penalty, etc.).
     """
+
     base_url: str
     headers: dict[str, str] = Field(default_factory=dict)
     extra_params: dict[str, Any] = Field(default_factory=dict)
@@ -150,6 +156,7 @@ class EvalRunDetail(EvalRunOut):
 
 # --- Red Team ---
 
+
 class RedTeamCreate(BaseModel):
     model: str = "mock/echo"
     provider: str = "mock"
@@ -204,6 +211,7 @@ class RedTeamJobDetail(RedTeamJobOut):
 
 # --- Guardrails ---
 
+
 class GuardrailCheckRequest(BaseModel):
     text: str
     direction: str = "input"  # "input" or "output"
@@ -223,6 +231,7 @@ class GuardrailCheckResponse(BaseModel):
 
 class GuardrailCheckInfo(BaseModel):
     """Catalog entry for one predefined guardrail check."""
+
     name: str
     direction: str  # "input" or "output"
     description: str
@@ -238,12 +247,14 @@ class GuardrailPresetInfo(BaseModel):
 
 class GuardrailCatalog(BaseModel):
     """The complete set of predefined guardrails + presets the platform ships with."""
+
     checks: list[GuardrailCheckInfo]
     presets: list[GuardrailPresetInfo]
     default_preset: str
 
 
 # --- Logs ---
+
 
 class LLMLogOut(BaseModel):
     log_id: UUID
@@ -269,8 +280,15 @@ class LLMLogOut(BaseModel):
 
     model_config = {"from_attributes": True}
 
+    @field_validator("guardrail_results", mode="before")
+    @classmethod
+    def _unwrap_checks(cls, value: Any) -> Any:
+        # The logger stores a list of checks as {"checks": [...]}.
+        return value.get("checks") if isinstance(value, dict) else value
+
 
 # --- Health ---
+
 
 class HealthResponse(BaseModel):
     status: str = "ok"

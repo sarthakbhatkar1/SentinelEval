@@ -1,5 +1,8 @@
 import os
-import sys
+import tempfile
 
-# Ensure the project root is on the path for imports
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+# Point the app at a throwaway database before any backend module is imported,
+# so tests never touch whatever a local .env names.
+_tmp = tempfile.TemporaryDirectory()
+os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{_tmp.name}/test.db"
+os.environ.pop("SENTINELEVAL_PROVIDER_KEY", None)

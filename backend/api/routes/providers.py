@@ -12,6 +12,4 @@ router = APIRouter(prefix="/api/v1/providers", tags=["providers"])
 async def list_providers():
     provider_router = get_router()
     providers = provider_router.list_providers()
-    return APIResponse(
-        data=[ProviderInfo(**p) for p in providers]
-    )
+    return APIResponse(data=[ProviderInfo(**p) for p in providers])
